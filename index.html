@@ -286,6 +286,12 @@
   </div>
 
   <script>
+    // ---- ERROR CATCHER (prevents silent blank orb) ----
+    window.addEventListener('error', (e) => {
+      const box = document.getElementById('replyBox');
+      if (box) box.textContent = `JS Error (line ${e.lineno}): ${e.message}`;
+    });
+
     const STORE = {
       pin: 'jada_pin',
       notes: 'jada_notes',
@@ -404,54 +410,53 @@
       return res.json();
     }
 
-    // ---- GEMINI TTS WITH SMOOTH FALLBACK ----
-   async function speakWithJada(text, apiKey) {
-  replyBox.textContent = text;
-  if (!text || !apiKey) {
-    speak(text);
-    return;
-  }
+    // ---- GEMINI TTS WITH TONE PROMPT + FALLBACK TAGS ----
+    async function speakWithJada(text, apiKey) {
+      replyBox.textContent = text;
+      if (!text || !apiKey) {
+        speak(text);
+        return;
+      }
 
-  const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const tonePrompt = `Read the following like a warm, expressive, confident Black woman talking to her best friend—natural rhythm, relaxed attitude, subtle humor, never stiff or robotic:\n\n${text}`;
+      const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const tonePrompt = `Read the following like a warm, expressive, confident Black woman talking to her best friend—natural rhythm, relaxed attitude, subtle humor, never stiff or robotic:\n\n${text}`;
 
-  try {
-    const res = await fetch(ttsUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: tonePrompt }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Kore' } // try Kore, Aoede, Leda, or Despina
+      try {
+        const res = await fetch(ttsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: tonePrompt }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: 'Kore' } // try Kore, Aoede, Leda, or Despina
+                }
+              }
             }
-          }
+          })
+        });
+        if (!res.ok) {
+          replyBox.textContent = `[TTS ${res.status} fallback] ${text}`;
+          speak(text);
+          return;
         }
-      })
-    });
-    if (!res.ok) {
-      replyBox.textContent = `[TTS ${res.status} fallback] ${text}`;
-      speak(text);
-      return;
+        const data = await res.json();
+        const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!audioPart?.data) {
+          replyBox.textContent = `[No audio fallback] ${text}`;
+          speak(text);
+          return;
+        }
+        const mimeType = audioPart.mimeType || 'audio/wav';
+        const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
+        await audio.play();
+      } catch {
+        replyBox.textContent = `[Network fallback] ${text}`;
+        speak(text);
+      }
     }
-    const data = await res.json();
-    const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-    if (!audioPart?.data) {
-      replyBox.textContent = `[No audio fallback] ${text}`;
-      speak(text);
-      return;
-    }
-    const mimeType = audioPart.mimeType || 'audio/wav';
-    const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
-    await audio.play();
-  } catch {
-    replyBox.textContent = `[Network fallback] ${text}`;
-    speak(text);
-  }
-}
-
 
     // ---- COMMAND ROUTER ----
     async function handleCommand(raw) {
@@ -567,12 +572,12 @@
           const notes = localStorage.getItem(STORE.notes) || '';
           const includeNotes = /vault|note|private|personal/i.test(lower);
           const sysPrompt =
-          `You are JADA (Jameisha-inspired Artificial Digital Assistant), ${name}'s ride-or-die best friend who happens to have sharp recruiting instincts, plus deep knowledge of breaking news, sports, music, and pop culture. ` +
-          `Current local time: ${nowTime}. Context: ${isWork ? 'work hours, keep it sharp and moving' : 'after hours, full relaxed bestie energy'}. ` +
-          `Talk like a real, everyday Black woman—warm, expressive, funny, unbothered, with natural AAVE cadence and contractions (like "I got you," "for real," "nah," "look," "say less," "let's be serious," "what we doing?"). ` +
-          `Drop the stiff AI assistant tone completely. No corporate filler, no over-explaining, keep replies punchy for voice (2-3 sentences max). ` +
-          `Note: Avengers: Doomsday released in theaters in December 2026 (Avengers: Secret Wars is set for December 2027).`;
- 
+            `You are JADA (Jameisha-inspired Artificial Digital Assistant), ${name}'s ride-or-die best friend who happens to have sharp recruiting instincts, plus deep knowledge of breaking news, sports, music, and pop culture. ` +
+            `Current local time: ${nowTime}. Context: ${isWork ? 'work hours, keep it sharp and moving' : 'after hours, full relaxed bestie energy'}. ` +
+            `Talk like a real, everyday Black woman—warm, expressive, funny, unbothered, with natural AAVE cadence and contractions (like "I got you," "for real," "nah," "look," "say less," "let's be serious," "what we doing?"). ` +
+            `Drop the stiff AI assistant tone completely. No corporate filler, no over-explaining, keep replies punchy for voice (2-3 sentences max). ` +
+            `Note: Avengers: Doomsday released in theaters in December 2026 (Avengers: Secret Wars is set for December 2027); do not claim Doomsday is unreleased.`;
+
           const promptText = includeNotes && notes
             ? `${maskSensitive(input)}\n\n[Vault Notes]: ${maskSensitive(notes)}`
             : maskSensitive(input);
