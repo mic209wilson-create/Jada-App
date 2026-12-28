@@ -299,10 +299,9 @@
     const textInput = document.getElementById('textInput');
     const micBtn = document.getElementById('micBtn');
 
-    // Time-based address: Mr. Wilson (Mon-Fri 8AM-6PM), Mike (after 6PM / weekends)
     function getAddress() {
       const now = new Date();
-      const day = now.getDay(); // 0=Sun, 6=Sat
+      const day = now.getDay();
       const hr = now.getHours();
       const isWork = day >= 1 && day <= 5 && hr >= 8 && hr < 18;
       modePill.textContent = isWork ? 'WORK: MR. WILSON' : 'OFF-CLOCK: MIKE';
@@ -317,26 +316,48 @@
       stateLabel.textContent = labelText || state.toUpperCase();
     }
 
+    function pickSmoothVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices();
+      const preferredNames = [
+        'google us english',
+        'samantha',
+        'ava',
+        'aria',
+        'jenny',
+        'serena',
+        'allison',
+        'female'
+      ];
+      for (const target of preferredNames) {
+        const match = voices.find(v => /en(-|_)?(US|GB)?/i.test(v.lang) && v.name.toLowerCase().includes(target));
+        if (match) return match;
+      }
+      return voices.find(v => /en/i.test(v.lang)) || null;
+    }
+
     function speak(text) {
       replyBox.textContent = text;
       lastSpeak = text;
       if (!('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      const voices = window.speechSynthesis.getVoices();
-      const preferred = voices.find(v => /en-US/i.test(v.lang) && /female|aria|samantha|ava|zira|jenny|google us english/i.test(v.name)) || voices.find(v => /en-US/i.test(v.lang));
-      if (preferred) u.voice = preferred;
-      u.rate = 1.03;
-      u.pitch = 1.06;
+      const voice = pickSmoothVoice();
+      if (voice) u.voice = voice;
+      u.lang = 'en-US';
+      u.rate = 0.96;   // slightly slower, smoother cadence
+      u.pitch = 0.98;  // warmer, less shrill than 1.06
       window.speechSynthesis.speak(u);
     }
 
-    // Mask sensitive digits before leaving the device
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => pickSmoothVoice();
+    }
+
     function maskSensitive(str) {
       return (str || '').replace(/\b\d{4,}\b/g, m => '[NUM_ENDING_' + m.slice(-4) + ']');
     }
 
-    // Greeting on load
     window.addEventListener('load', () => {
       const { name } = getAddress();
       replyBox.textContent = `Ready when you are, ${name}. Tap the mic or type to get moving.`;
@@ -349,17 +370,15 @@
     function saveReminders(list) {
       localStorage.setItem(STORE.reminders, JSON.stringify(list));
     }
-
     function addReminder(text) {
       const list = getReminders();
       list.push({ id: Date.now(), text, strikes: 0, created: Date.now() });
       saveReminders(list);
     }
-
     function checkOverdueResponse() {
       const { name } = getAddress();
       const list = getReminders();
-      if (!list.length) return `Zero overdue reminders, ${name}. Look at you actually keeping it together for once.`;
+      if (!list.length) return `Zero overdue reminders, ${name}. Look at you keeping it together.`;
       const item = list[0];
       item.strikes += 1;
       saveReminders(list);
@@ -369,7 +388,55 @@
       } else if (item.strikes === 2) {
         return `For real, ${name}? "${item.text}" is still sitting there. Stop stalling and knock it out.`;
       }
-      return `${name}, deadass—this is strike ${item.strikes}. "${item.text}" is in purgatory. Either do it right now or tell me "clear reminders" so I can stop chasing you.`;
+      return `${name}, strike ${item.strikes}. "${item.text}" is still open. Knock it out or say "clear reminders".`;
+    }
+
+    // Optional Gemini TTS attempt (cleanly falls back to smooth speechSynthesis)
+    async function speakWithJada(text, apiKey) {
+      replyBox.textContent = text;
+      if (!text || !apiKey) {
+        speak(text);
+        return;
+      }
+
+      const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+      try {
+        const res = await fetch(ttsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: 'Despina' }
+                }
+              }
+            }
+          })
+        });
+
+        if (!res.ok) {
+          console.warn('TTS HTTP error:', res.status);
+          speak(text);
+          return;
+        }
+
+        const data = await res.json();
+        const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!audioPart?.data) {
+          speak(text);
+          return;
+        }
+
+        const mimeType = audioPart.mimeType || 'audio/wav';
+        const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
+        await audio.play();
+      } catch (err) {
+        console.warn('JADA TTS fallback:', err);
+        speak(text);
+      }
     }
 
     // ---- LOCAL COMMAND ROUTER ($0) ----
@@ -379,53 +446,45 @@
       const lower = input.toLowerCase();
       const { name, isWork } = getAddress();
 
-      // Clear reminders
       if (lower.includes('clear reminders')) {
         saveReminders([]);
         setOrbState('idle', 'READY');
-        speak(`Bet, ${name}. Cleared the board. Don't let it pile up again.`);
+        speak(`Bet, ${name}. Cleared the board.`);
         return;
       }
 
-      // Add reminder
       if (lower.startsWith('remind me')) {
         const task = input.replace(/^remind me( to)?/i, '').trim() || 'that follow-up';
         addReminder(task);
         setOrbState('idle', 'SAVED');
-        speak(`Locked in, ${name}. I'll hold you to "${task}"—don't make me escalate on you.`);
+        speak(`Locked in, ${name}. I'll hold you to "${task}".`);
         return;
       }
 
-      // Check overdue
       if (lower.includes('overdue') || lower.includes('my reminders')) {
         speak(checkOverdueResponse());
         return;
       }
 
-      // Google Maps handoff
       if (lower.includes('google maps') || lower.includes('how far') || lower.includes('directions to')) {
         const dest = input.replace(/.*(to|far is)/i, '').trim() || '';
         const url = dest
           ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
-          : `https://www.google.com/maps`;
+          : 'https://www.google.com/maps';
         window.open(url, '_blank');
         setOrbState('idle', 'MAPS OPEN');
-        speak(dest
-          ? `Say less, ${name}. Pulling up Google Maps to ${dest}. Check your drive time and don't leave late.`
-          : `Opening Google Maps, ${name}.`);
+        speak(dest ? `Pulling up Google Maps to ${dest}, ${name}.` : `Opening Google Maps, ${name}.`);
         return;
       }
 
-      // Phone dialer intent
       if (lower.startsWith('call')) {
         const num = input.replace(/[^0-9+*#]/g, '');
         window.location.href = `tel:${num}`;
         setOrbState('idle', 'DIALER OPEN');
-        speak(num ? `Opening your dialer for ${num}, ${name}. You confirm and hit send.` : `Opening your dialer, ${name}. Pick who you're calling.`);
+        speak(num ? `Opening your dialer for ${num}, ${name}.` : `Opening your dialer, ${name}.`);
         return;
       }
 
-      // AC / Google Home handoff
       if (lower.includes('ac app') || lower.includes('air conditioner') || lower.includes('google home')) {
         const acUrl = localStorage.getItem(STORE.acUrl) || 'https://home.google.com';
         window.open(acUrl, '_blank');
@@ -434,78 +493,24 @@
         return;
       }
 
-      // Local bank CSV summary
       if (lower.includes('bank') || lower.includes('balance') || lower.includes('csv')) {
         const bankData = localStorage.getItem(STORE.bank);
         if (!bankData) {
-          speak(`No banking snapshot loaded yet, ${name}. Tap VAULT up top and paste a read-only CSV whenever you're ready.`);
+          speak(`No banking snapshot loaded yet, ${name}. Tap VAULT to paste a read-only CSV.`);
         } else {
           const lines = maskSensitive(bankData).split('\n').filter(Boolean);
-          speak(`Pulled your local snapshot, ${name}—${lines.length} lines stored in your vault. First line reads: ${lines[0].slice(0, 60)}.`);
+          speak(`Pulled your local snapshot, ${name}—${lines.length} lines stored. First line: ${lines[0].slice(0, 60)}.`);
         }
         return;
-      
-async function speakWithJada(text, apiKey) {
-  if (!text || !apiKey) return;
+      }
 
-  const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  try {
-    const res = await fetch(ttsUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: text }]
-          }
-        ],
-        generationConfig: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: "Despina"
-              }
-            }
-          }
-        }
-      })
-
-    if (!res.ok) {
-  const errText = await res.text();
-  console.warn("TTS HTTP error:", res.status, errText);
-  // Temporarily show the error in JADA's status or alert
-  alert(`TTS Error ${res.status}: ${errText.slice(0, 150)}`);
-  speak(text);
-  return;
-}
-
-    const data = await res.json();
-    const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-
-    if (!audioPart?.data) {
-  alert("TTS returned no audio data.");
-  speak(text);
-  return;
-}
-
-
-    const mimeType = audioPart.mimeType || "audio/wav";
-    const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
-    await audio.play();
-  } catch (err) {
-    console.error("JADA TTS error:", err);
-    speak(text);
-  }
-}
-
-      // Optional Gemini API Brain (only if key is saved in Vault)
+      // Gemini API Brain
       const apiKey = localStorage.getItem(STORE.apiKey);
       if (apiKey) {
         setOrbState('thinking', 'THINKING');
         try {
-          const sysPrompt = `You are JADA (Jameisha-inspired Artificial Digital Assistant), a sharp 25-year-old Black African American woman and recruiting/talent-acquisition expert. Address the user as "${name}" (${isWork ? 'work hours, keep recruiting drafts crisp' : 'after 6 PM, relaxed vibe'}). Mix in light natural slang when appropriate, give one-line dry sassy comebacks if the user gets smart, and stay concise for voice playback (2-3 sentences max).`;
+          const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const sysPrompt = `You are JADA (Jameisha-inspired Artificial Digital Assistant), a smooth, warm, composed, soulful executive assistant for ${name}. Current local time: ${nowTime}. Context: ${isWork ? 'work hours, keep recruiting drafts sharp' : 'after hours, relaxed vibe'}. Keep replies concise and natural for voice (2-3 sentences max).`;
           const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -517,7 +522,7 @@ async function speakWithJada(text, apiKey) {
           const data = await res.json();
           const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || `My signal hiccuped, ${name}. Try me again.`;
           setOrbState('idle', 'READY');
-          speakWithJada(reply, apiKey);
+          await speakWithJada(reply, apiKey);
           return;
         } catch {
           setOrbState('idle', 'READY');
@@ -526,16 +531,14 @@ async function speakWithJada(text, apiKey) {
         }
       }
 
-      // $0 Local Fallback (sassy + recruiting aware)
+      // $0 Local Fallback
       setOrbState('thinking', 'THINKING');
       setTimeout(() => {
         setOrbState('idle', 'READY');
-        if (/relax|chill|smart|calm down|visionary/.test(lower)) {
-          speak(`Relax? ${name}, I'm the only one keeping your day on track. What do you actually need?`);
-        } else if (/recruit|candidate|boolean|sourcing|interview/.test(lower)) {
-          speak(`In recruiting mode, ${name}: tighten your must-have criteria first, run a clean boolean string, and drop the generic outreach. Paste a Gemini API key in VAULT when you want me generating full drafts live.`);
+        if (/recruit|candidate|boolean|sourcing|interview/.test(lower)) {
+          speak(`In recruiting mode, ${name}: tighten your must-have criteria first, run a clean boolean string, and keep outreach direct.`);
         } else {
-          speak(`Heard you, ${name}. I'm running in $0 local mode right now—I can handle reminders, overdue alerts, Google Maps, dialer, AC handoff, and your Vault CSV. Add a free Gemini key in VAULT for full Q&A.`);
+          speak(`Heard you, ${name}. I'm running in local mode right now—ready for reminders, maps, dialer, AC handoff, or your Vault CSV.`);
         }
       }, 650);
     }
@@ -555,7 +558,6 @@ async function speakWithJada(text, apiKey) {
       btn.addEventListener('click', () => handleCommand(btn.dataset.cmd));
     });
 
-    // Push-to-Talk STT
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
       const recog = new SpeechRecognition();
@@ -565,9 +567,7 @@ async function speakWithJada(text, apiKey) {
       recog.onend = () => { micBtn.classList.remove('listening'); if (orbState === 'listening') setOrbState('idle', 'READY'); };
       recog.onresult = e => {
         const transcript = e.results[0][0].transcript;
-        textInput.value = transcript;
         handleCommand(transcript);
-        textInput.value = '';
       };
       micBtn.addEventListener('click', () => { try { recog.start(); } catch {} });
     } else {
@@ -623,7 +623,7 @@ async function speakWithJada(text, apiKey) {
       }
     });
 
-    // ---- J.A.R.V.I.S. / ULTRON ORBITAL PARTICLE SPHERE ----
+    // ---- ORBITAL PARTICLE SPHERE ----
     const canvas = document.getElementById('orbCanvas');
     const ctx = canvas.getContext('2d');
     const particles = Array.from({ length: 140 }, (_, i) => ({
@@ -644,7 +644,6 @@ async function speakWithJada(text, apiKey) {
       const speedMult = orbState === 'thinking' ? 2.6 : orbState === 'listening' ? 1.8 : 1;
       t += 0.015 * speedMult;
 
-      // Ambient glow
       const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 128);
       grad.addColorStop(0, `rgba(${coreColor}, 0.35)`);
       grad.addColorStop(0.55, `rgba(${coreColor}, 0.08)`);
@@ -652,7 +651,6 @@ async function speakWithJada(text, apiKey) {
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(cx, cy, 128, 0, Math.PI * 2); ctx.fill();
 
-      // Rotating wireframe arcs
       for (let r = 0; r < 5; r++) {
         ctx.save();
         ctx.translate(cx, cy);
@@ -666,7 +664,6 @@ async function speakWithJada(text, apiKey) {
         ctx.restore();
       }
 
-      // 3D particle shell
       particles.forEach(p => {
         p.theta += p.speed * speedMult;
         const r = 92 + Math.sin(t * 2 + p.phi * 3) * (orbState === 'listening' ? 8 : 3);
@@ -684,12 +681,12 @@ async function speakWithJada(text, apiKey) {
     }
     drawOrb();
   </script>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' });
-    });
-  }
-</script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' });
+      });
+    }
+  </script>
 </body>
 </html>
