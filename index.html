@@ -392,7 +392,7 @@
     }
 
     // Optional Gemini TTS attempt (cleanly falls back to smooth speechSynthesis)
-    async function speakWithJada(text, apiKey) {
+        async function speakWithJada(text, apiKey) {
       replyBox.textContent = text;
       if (!text || !apiKey) {
         speak(text);
@@ -401,37 +401,45 @@
 
       const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
       try {
-        const res = await fetch(
-  `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-  {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: sysPrompt }] },
-      contents: [{ parts: [{ text: maskSensitive(input) }] }]
-    })
-  }
-);
+        const res = await fetch(ttsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: 'Despina' }
+                }
+              }
+            }
+          })
+        });
 
-const data = await res.json();
+        if (!res.ok) {
+          const errText = await res.text();
+          replyBox.textContent = `TTS Error ${res.status}: ${errText.slice(0, 120)} — ${text}`;
+          speak(text);
+          return;
+        }
 
-if (!res.ok) {
-  const errMsg = data?.error?.message || `HTTP ${res.status}`;
-  setOrbState('alert', 'API ERROR');
-  speak(`API error ${res.status}: ${errMsg}`);
-  return;
-}
+        const data = await res.json();
+        const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!audioPart?.data) {
+          replyBox.textContent = `No TTS audio returned — ${text}`;
+          speak(text);
+          return;
+        }
 
-const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-if (!reply) {
-  setOrbState('alert', 'EMPTY REPLY');
-  speak(`No text returned from Gemini. Check your API key or model access.`);
-  return;
-}
-
-setOrbState('idle', 'READY');
-await speakWithJada(reply, apiKey);
-return;
+        const mimeType = audioPart.mimeType || 'audio/wav';
+        const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
+        await audio.play();
+      } catch (err) {
+        console.warn('JADA TTS fallback:', err);
+        speak(text);
+      }
+    }
 
         }
 
