@@ -75,12 +75,12 @@
       align-items: center;
       justify-content: center;
       position: relative;
-      padding: 8px 16px;
+      padding: 6px 14px;
       overflow: hidden;
     }
     #orbCanvas {
-      width: min(76vw, 310px);
-      height: min(76vw, 310px);
+      width: min(92vw, 390px);
+      height: min(92vw, 390px);
       display: block;
     }
     .state-label {
@@ -217,7 +217,7 @@
   </header>
 
   <main class="stage">
-    <canvas id="orbCanvas" width="320" height="320"></canvas>
+    <canvas id="orbCanvas" width="420" height="420"></canvas>
     <div class="state-label" id="stateLabel">READY</div>
     <div class="reply-box" id="replyBox">Tap the mic or type a command.</div>
   </main>
@@ -345,8 +345,8 @@
       const voice = pickSmoothVoice();
       if (voice) u.voice = voice;
       u.lang = 'en-US';
-      u.rate = 0.96;   // slightly slower, smoother cadence
-      u.pitch = 0.98;  // warmer, less shrill than 1.06
+      u.rate = 0.96;
+      u.pitch = 0.98;
       window.speechSynthesis.speak(u);
     }
 
@@ -392,7 +392,7 @@
     }
 
     // Optional Gemini TTS attempt (cleanly falls back to smooth speechSynthesis)
-        async function speakWithJada(text, apiKey) {
+    async function speakWithJada(text, apiKey) {
       replyBox.textContent = text;
       if (!text || !apiKey) {
         speak(text);
@@ -419,28 +419,9 @@
 
         if (!res.ok) {
           const errText = await res.text();
-          replyBox.textContent = `TTS Error ${res.status}: ${errText.slice(0, 120)} — ${text}`;
+          replyBox.textContent = `TTS ${res.status} (fallback active): ${errText.slice(0, 90)} — ${text}`;
           speak(text);
           return;
-        }
-
-        const data = await res.json();
-        const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!audioPart?.data) {
-          replyBox.textContent = `No TTS audio returned — ${text}`;
-          speak(text);
-          return;
-        }
-
-        const mimeType = audioPart.mimeType || 'audio/wav';
-        const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
-        await audio.play();
-      } catch (err) {
-        console.warn('JADA TTS fallback:', err);
-        speak(text);
-      }
-    }
-
         }
 
         const data = await res.json();
@@ -540,6 +521,12 @@
             })
           });
           const data = await res.json();
+          if (!res.ok) {
+            const errMsg = data?.error?.message || `HTTP ${res.status}`;
+            setOrbState('alert', 'API ERROR');
+            speak(`API error ${res.status}: ${errMsg}`);
+            return;
+          }
           const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || `My signal hiccuped, ${name}. Try me again.`;
           setOrbState('idle', 'READY');
           await speakWithJada(reply, apiKey);
@@ -643,16 +630,39 @@
       }
     });
 
-    // ---- ORBITAL PARTICLE SPHERE ----
+    // ---- J.A.R.V.I.S. NEURAL BRAIN + LIGHTNING CHARGES ----
     const canvas = document.getElementById('orbCanvas');
     const ctx = canvas.getContext('2d');
-    const particles = Array.from({ length: 140 }, (_, i) => ({
+    const particles = Array.from({ length: 280 }, (_, i) => ({
       theta: Math.random() * Math.PI * 2,
       phi: Math.acos(2 * Math.random() - 1),
-      speed: (0.004 + Math.random() * 0.01) * (i % 2 ? 1 : -1),
-      size: 1 + Math.random() * 2
+      speed: (0.004 + Math.random() * 0.011) * (i % 2 ? 1 : -1),
+      size: 1 + Math.random() * 2.1
     }));
     let t = 0;
+    let sparks = [];
+    let sparkCooldown = 0;
+
+    function drawLightningArc(x1, y1, x2, y2, color, alpha, width) {
+      const segments = 6;
+      ctx.save();
+      ctx.strokeStyle = `rgba(${color}, ${alpha})`;
+      ctx.lineWidth = width;
+      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.1)})`;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let s = 1; s < segments; s++) {
+        const ratio = s / segments;
+        const jitter = (1 - Math.abs(ratio - 0.5) * 1.6) * 11;
+        const px = x1 + (x2 - x1) * ratio + (Math.random() - 0.5) * jitter;
+        const py = y1 + (y2 - y1) * ratio + (Math.random() - 0.5) * jitter;
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     function drawOrb() {
       const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
@@ -660,40 +670,93 @@
 
       const isGold = orbState === 'thinking' || orbState === 'listening';
       const isAlert = orbState === 'alert';
-      const coreColor = isAlert ? '248, 113, 113' : isGold ? '245, 176, 65' : '203, 213, 225';
-      const speedMult = orbState === 'thinking' ? 2.6 : orbState === 'listening' ? 1.8 : 1;
+      const coreColor = isAlert ? '248, 113, 113' : isGold ? '245, 176, 65' : '125, 211, 252';
+      const sparkColor = isAlert ? '254, 202, 202' : isGold ? '254, 240, 138' : '224, 242, 254';
+      const speedMult = orbState === 'thinking' ? 2.5 : orbState === 'listening' ? 1.85 : 1.05;
       t += 0.015 * speedMult;
 
-      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 128);
-      grad.addColorStop(0, `rgba(${coreColor}, 0.35)`);
-      grad.addColorStop(0.55, `rgba(${coreColor}, 0.08)`);
+      // Larger core glow
+      const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 195);
+      grad.addColorStop(0, `rgba(${coreColor}, 0.36)`);
+      grad.addColorStop(0.55, `rgba(${coreColor}, 0.09)`);
       grad.addColorStop(1, 'rgba(15, 30, 54, 0)');
       ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.arc(cx, cy, 128, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, 195, 0, Math.PI * 2); ctx.fill();
 
-      for (let r = 0; r < 5; r++) {
+      // Rotating neural orbital rings
+      for (let r = 0; r < 6; r++) {
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(t * (r % 2 === 0 ? 0.5 : -0.4) + r * 0.7);
-        ctx.scale(1, 0.38 + (r % 3) * 0.22);
-        ctx.strokeStyle = `rgba(${coreColor}, ${0.28 + (r === 0 ? 0.25 : 0)})`;
-        ctx.lineWidth = r === 0 ? 1.8 : 1;
+        ctx.rotate(t * (r % 2 === 0 ? 0.5 : -0.42) + r * 0.65);
+        ctx.scale(1, 0.36 + (r % 3) * 0.24);
+        ctx.strokeStyle = `rgba(${coreColor}, ${0.22 + (r === 0 ? 0.24 : 0)})`;
+        ctx.lineWidth = r === 0 ? 2 : 1.1;
         ctx.beginPath();
-        ctx.arc(0, 0, 86 + r * 8, 0, Math.PI * 1.65);
+        ctx.arc(0, 0, 118 + r * 10, 0, Math.PI * 1.72);
         ctx.stroke();
         ctx.restore();
       }
 
-      particles.forEach(p => {
+      // Project 280 neurons
+      const projected = particles.map(p => {
         p.theta += p.speed * speedMult;
-        const r = 92 + Math.sin(t * 2 + p.phi * 3) * (orbState === 'listening' ? 8 : 3);
-        const x = r * Math.sin(p.phi) * Math.cos(p.theta);
-        const y = r * Math.cos(p.phi);
-        const z = r * Math.sin(p.phi) * Math.sin(p.theta);
-        const scale = (z + 180) / 260;
-        ctx.fillStyle = `rgba(${isGold || isAlert ? coreColor : '248, 250, 252'}, ${0.25 + scale * 0.6})`;
+        const rad = 132 + Math.sin(t * 2 + p.phi * 3) * (orbState === 'listening' ? 12 : 5);
+        const x = rad * Math.sin(p.phi) * Math.cos(p.theta);
+        const y = rad * Math.cos(p.phi);
+        const z = rad * Math.sin(p.phi) * Math.sin(p.theta);
+        const scale = (z + 240) / 340;
+        return {
+          px: cx + x * scale,
+          py: cy + y * scale,
+          scale,
+          size: p.size
+        };
+      });
+
+      // Subtle synaptic bridges between nearby neurons
+      ctx.lineWidth = 0.65;
+      for (let i = 0; i < projected.length; i += 2) {
+        const a = projected[i];
+        const b = projected[(i + 7) % projected.length];
+        const dx = a.px - b.px;
+        const dy = a.py - b.py;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 42) {
+          ctx.strokeStyle = `rgba(${coreColor}, ${(1 - dist / 42) * 0.16})`;
+          ctx.beginPath();
+          ctx.moveTo(a.px, a.py);
+          ctx.lineTo(b.px, b.py);
+          ctx.stroke();
+        }
+      }
+
+      // Spawn small lightning charges
+      sparkCooldown -= speedMult;
+      if (sparkCooldown <= 0) {
+        const burstCount = orbState === 'thinking' ? 5 : orbState === 'listening' ? 3 : 2;
+        for (let k = 0; k < burstCount; k++) {
+          const idxA = Math.floor(Math.random() * projected.length);
+          const idxB = (idxA + 1 + Math.floor(Math.random() * 14)) % projected.length;
+          sparks.push({ a: idxA, b: idxB, life: 1.0, decay: 0.08 + Math.random() * 0.09 });
+        }
+        sparkCooldown = orbState === 'thinking' ? 4 : 9;
+      }
+
+      sparks = sparks.filter(sp => sp.life > 0);
+      sparks.forEach(sp => {
+        const p1 = projected[sp.a];
+        const p2 = projected[sp.b];
+        if (Math.hypot(p1.px - p2.px, p1.py - p2.py) < 120) {
+          drawLightningArc(p1.px, p1.py, p2.px, p2.py, sparkColor, sp.life * 0.9, 1.35);
+        }
+        sp.life -= sp.decay;
+      });
+
+      // Draw neurons
+      projected.forEach(pt => {
+        ctx.fillStyle = `rgba(${isGold || isAlert ? coreColor : '248, 250, 252'}, ${0.28 + pt.scale * 0.65})`;
         ctx.beginPath();
-        ctx.arc(cx + x * scale, cy + y * scale, p.size * scale, 0, Math.PI * 2);
+        ctx.arc(pt.px, pt.py, pt.size * pt.scale * 1.15, 0, Math.PI * 2);
         ctx.fill();
       });
 
