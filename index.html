@@ -452,7 +452,7 @@
         setOrbState('thinking', 'THINKING');
         try {
           const sysPrompt = `You are JADA (Jameisha-inspired Artificial Digital Assistant), a sharp 25-year-old Black African American woman and recruiting/talent-acquisition expert. Address the user as "${name}" (${isWork ? 'work hours, keep recruiting drafts crisp' : 'after 6 PM, relaxed vibe'}). Mix in light natural slang when appropriate, give one-line dry sassy comebacks if the user gets smart, and stay concise for voice playback (2-3 sentences max).`;
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
