@@ -444,7 +444,7 @@
           speak(`Pulled your local snapshot, ${name}—${lines.length} lines stored in your vault. First line reads: ${lines[0].slice(0, 60)}.`);
         }
         return;
-      }
+      
 async function speakWithJada(text, apiKey) {
   if (!text || !apiKey) return;
 
@@ -457,33 +457,34 @@ async function speakWithJada(text, apiKey) {
       body: JSON.stringify({
         contents: [
           {
-            parts: [
-              {
-                text: text,
-                speechMetadata: {
-                  style: "warm, smooth, confident young woman with a relaxed, soulful conversational tone"
-                }
-              }
-            ]
+            parts: [{ text: text }]
           }
         ],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
-            languageCode: "en-US",
             voiceConfig: {
-              voice: "Despina"
+              prebuiltVoiceConfig: {
+                voiceName: "Despina"
+              }
             }
           }
         }
       })
-    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.warn("TTS HTTP error:", res.status, errText);
+      speak(text);
+      return;
+    }
 
     const data = await res.json();
     const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
 
     if (!audioPart?.data) {
       console.warn("No TTS audio returned:", data);
+      speak(text);
       return;
     }
 
@@ -492,6 +493,7 @@ async function speakWithJada(text, apiKey) {
     await audio.play();
   } catch (err) {
     console.error("JADA TTS error:", err);
+    speak(text);
   }
 }
 
