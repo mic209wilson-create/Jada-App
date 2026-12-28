@@ -445,6 +445,55 @@
         }
         return;
       }
+async function speakWithJada(text, apiKey) {
+  if (!text || !apiKey) return;
+
+  const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  try {
+    const res = await fetch(ttsUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: text,
+                speechMetadata: {
+                  style: "warm, smooth, confident young woman with a relaxed, soulful conversational tone"
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            languageCode: "en-US",
+            voiceConfig: {
+              voice: "Despina"
+            }
+          }
+        }
+      })
+    });
+
+    const data = await res.json();
+    const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+
+    if (!audioPart?.data) {
+      console.warn("No TTS audio returned:", data);
+      return;
+    }
+
+    const mimeType = audioPart.mimeType || "audio/wav";
+    const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
+    await audio.play();
+  } catch (err) {
+    console.error("JADA TTS error:", err);
+  }
+}
 
       // Optional Gemini API Brain (only if key is saved in Vault)
       const apiKey = localStorage.getItem(STORE.apiKey);
@@ -463,7 +512,7 @@
           const data = await res.json();
           const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || `My signal hiccuped, ${name}. Try me again.`;
           setOrbState('idle', 'READY');
-          speak(reply);
+          speakWithJada(reply, apiKey);
           return;
         } catch {
           setOrbState('idle', 'READY');
