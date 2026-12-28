@@ -1,7 +1,7 @@
 {
   "name": "JADA",
   "short_name": "JADA",
-  "start_url": "./index.html",
+  "./": "./index.html",
   "display": "standalone",
   "background_color": "#0F1E36",
   "theme_color": "#0F1E36",
