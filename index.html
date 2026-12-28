@@ -405,46 +405,53 @@
     }
 
     // ---- GEMINI TTS WITH SMOOTH FALLBACK ----
-    async function speakWithJada(text, apiKey) {
-      replyBox.textContent = text;
-      if (!text || !apiKey) {
-        speak(text);
-        return;
-      }
+   async function speakWithJada(text, apiKey) {
+  replyBox.textContent = text;
+  if (!text || !apiKey) {
+    speak(text);
+    return;
+  }
 
-      const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
-      try {
-        const res = await fetch(ttsUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } // try: Kore, Leda, Aoede, Despina
-' } }
-              }
+  const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const tonePrompt = `Read the following like a warm, expressive, confident Black woman talking to her best friend—natural rhythm, relaxed attitude, subtle humor, never stiff or robotic:\n\n${text}`;
+
+  try {
+    const res = await fetch(ttsUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: tonePrompt }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Kore' } // try Kore, Aoede, Leda, or Despina
             }
-          })
-        });
-        if (!res.ok) {
-          speak(text);
-          return;
+          }
         }
-        const data = await res.json();
-        const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!audioPart?.data) {
-          speak(text);
-          return;
-        }
-        const mimeType = audioPart.mimeType || 'audio/wav';
-        const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
-        await audio.play();
-      } catch {
-        speak(text);
-      }
+      })
+    });
+    if (!res.ok) {
+      replyBox.textContent = `[TTS ${res.status} fallback] ${text}`;
+      speak(text);
+      return;
     }
+    const data = await res.json();
+    const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    if (!audioPart?.data) {
+      replyBox.textContent = `[No audio fallback] ${text}`;
+      speak(text);
+      return;
+    }
+    const mimeType = audioPart.mimeType || 'audio/wav';
+    const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
+    await audio.play();
+  } catch {
+    replyBox.textContent = `[Network fallback] ${text}`;
+    speak(text);
+  }
+}
+
 
     // ---- COMMAND ROUTER ----
     async function handleCommand(raw) {
