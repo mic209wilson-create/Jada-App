@@ -32,7 +32,6 @@
       user-select: none;
     }
 
-    /* Top Bar */
     .topbar {
       display: flex;
       align-items: center;
@@ -67,7 +66,6 @@
       font-size: 12px; font-weight: 600; cursor: pointer;
     }
 
-    /* Center Stage */
     .stage {
       flex: 1;
       display: flex;
@@ -109,7 +107,6 @@
       user-select: text;
     }
 
-    /* Quick Action Chips */
     .chips {
       display: flex;
       gap: 8px;
@@ -129,7 +126,6 @@
       cursor: pointer;
     }
 
-    /* Bottom Dock */
     .dock {
       padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
       background: rgba(9, 19, 36, 0.8);
@@ -170,7 +166,6 @@
       font-weight: 700; font-size: 13px; cursor: pointer; flex-shrink: 0;
     }
 
-    /* Vault Modal */
     .modal-backdrop {
       position: fixed; inset: 0;
       background: rgba(4, 9, 18, 0.86);
@@ -209,7 +204,7 @@
       <div class="logo-j">J</div>
       <div class="brand-text">
         <div class="title">JADA</div>
-        <div class="sub">Jameisha-inspired Digital Assistant</div>
+        <div class="sub">Day-One Bestie • News • Pop Culture • Talent</div>
       </div>
     </div>
     <div class="mode-pill" id="modePill">WORK: MR. WILSON</div>
@@ -223,6 +218,8 @@
   </main>
 
   <div class="chips">
+    <button class="chip" data-cmd="what is my calendar today">Calendar</button>
+    <button class="chip" data-cmd="check my inbox">Inbox</button>
     <button class="chip" data-cmd="remind me to follow up with candidates">Set Reminder</button>
     <button class="chip" data-cmd="check my overdue reminders">Overdue Check</button>
     <button class="chip" data-cmd="open google maps to downtown">Google Maps</button>
@@ -257,15 +254,23 @@
       <div id="vaultBody" style="display:none;">
         <div class="field">
           <label>Personal Notes (Only sent when you ask for them)</label>
-          <textarea id="vaultNotes" rows="3" placeholder="Private reminders, preferences, recruiting notes..."></textarea>
+          <textarea id="vaultNotes" rows="3" placeholder="Private reminders, preferences, notes..."></textarea>
         </div>
         <div class="field">
           <label>Masked Banking CSV / Snapshot</label>
           <textarea id="vaultBank" rows="3" placeholder="Paste read-only CSV lines here (numbers are masked automatically)"></textarea>
         </div>
         <div class="field">
-          <label>Optional Free-Tier Gemini API Key (Stored locally only)</label>
+          <label>Gemini API Key (Stored locally only)</label>
           <input type="password" id="apiKeyInput" placeholder="AIza... (leave blank for $0 local mode)" />
+        </div>
+        <div class="field">
+          <label>Google Apps Script Bridge URL (/exec)</label>
+          <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div class="field">
+          <label>Google Apps Script Secret Token</label>
+          <input type="password" id="gasTokenInput" placeholder="Matches SECRET_TOKEN in Code.gs" />
         </div>
         <div class="field">
           <label>Custom AC / Google Home Deep Link URL (Optional)</label>
@@ -281,17 +286,18 @@
   </div>
 
   <script>
-    // ---- STATE & STORAGE ----
     const STORE = {
       pin: 'jada_pin',
       notes: 'jada_notes',
       bank: 'jada_bank',
       apiKey: 'jada_apikey',
+      gasUrl: 'jada_gas_url',
+      gasToken: 'jada_gas_token',
       acUrl: 'jada_ac_url',
       reminders: 'jada_reminders'
     };
 
-    let orbState = 'idle'; // idle | listening | thinking | alert
+    let orbState = 'idle';
     let lastSpeak = '';
     const replyBox = document.getElementById('replyBox');
     const stateLabel = document.getElementById('stateLabel');
@@ -319,16 +325,7 @@
     function pickSmoothVoice() {
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices();
-      const preferredNames = [
-        'google us english',
-        'samantha',
-        'ava',
-        'aria',
-        'jenny',
-        'serena',
-        'allison',
-        'female'
-      ];
+      const preferredNames = ['google us english', 'samantha', 'ava', 'aria', 'jenny', 'serena', 'allison', 'female'];
       for (const target of preferredNames) {
         const match = voices.find(v => /en(-|_)?(US|GB)?/i.test(v.lang) && v.name.toLowerCase().includes(target));
         if (match) return match;
@@ -345,8 +342,8 @@
       const voice = pickSmoothVoice();
       if (voice) u.voice = voice;
       u.lang = 'en-US';
-      u.rate = 0.96;
-      u.pitch = 0.98;
+      u.rate = 0.97;
+      u.pitch = 0.99;
       window.speechSynthesis.speak(u);
     }
 
@@ -360,10 +357,10 @@
 
     window.addEventListener('load', () => {
       const { name } = getAddress();
-      replyBox.textContent = `Ready when you are, ${name}. Tap the mic or type to get moving.`;
+      replyBox.textContent = `Tap in, ${name}—calendar, inbox, breaking news, or movie talk.`;
     });
 
-    // ---- REMINDERS (3-STAGE ESCALATION) ----
+    // ---- REMINDERS ----
     function getReminders() {
       try { return JSON.parse(localStorage.getItem(STORE.reminders) || '[]'); } catch { return []; }
     }
@@ -378,20 +375,36 @@
     function checkOverdueResponse() {
       const { name } = getAddress();
       const list = getReminders();
-      if (!list.length) return `Zero overdue reminders, ${name}. Look at you keeping it together.`;
+      if (!list.length) return `Zero overdue reminders, ${name}. You actually stayed on top of it.`;
       const item = list[0];
       item.strikes += 1;
       saveReminders(list);
       setOrbState('alert', 'OVERDUE ALERT');
-      if (item.strikes === 1) {
-        return `Heads up, ${name}—you still owe me: "${item.text}". Handle it before I start bugging you.`;
-      } else if (item.strikes === 2) {
-        return `For real, ${name}? "${item.text}" is still sitting there. Stop stalling and knock it out.`;
-      }
-      return `${name}, strike ${item.strikes}. "${item.text}" is still open. Knock it out or say "clear reminders".`;
+      if (item.strikes === 1) return `Heads up, ${name}—you still owe me: "${item.text}".`;
+      if (item.strikes === 2) return `For real, ${name}? "${item.text}" is still sitting there.`;
+      return `${name}, strike ${item.strikes}: "${item.text}" is still open. Say "clear reminders" to drop it.`;
     }
 
-    // Optional Gemini TTS attempt (cleanly falls back to smooth speechSynthesis)
+    // ---- APPS SCRIPT CALENDAR / GMAIL BRIDGE ----
+    async function callBridge(params, postBody = null) {
+      const gasUrl = (localStorage.getItem(STORE.gasUrl) || '').trim();
+      const gasToken = (localStorage.getItem(STORE.gasToken) || '').trim();
+      if (!gasUrl || !gasToken) return null;
+
+      const qs = new URLSearchParams({ ...params, token: gasToken });
+      const opts = postBody
+        ? {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ ...postBody, token: gasToken })
+          }
+        : { method: 'GET' };
+
+      const res = await fetch(`${gasUrl}?${qs.toString()}`, opts);
+      return res.json();
+    }
+
+    // ---- GEMINI TTS WITH SMOOTH FALLBACK ----
     async function speakWithJada(text, apiKey) {
       replyBox.textContent = text;
       if (!text || !apiKey) {
@@ -409,38 +422,30 @@
             generationConfig: {
               responseModalities: ['AUDIO'],
               speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: 'Despina' }
-                }
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Despina' } }
               }
             }
           })
         });
-
         if (!res.ok) {
-          const errText = await res.text();
-          replyBox.textContent = `TTS ${res.status} (fallback active): ${errText.slice(0, 90)} — ${text}`;
           speak(text);
           return;
         }
-
         const data = await res.json();
         const audioPart = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
         if (!audioPart?.data) {
           speak(text);
           return;
         }
-
         const mimeType = audioPart.mimeType || 'audio/wav';
         const audio = new Audio(`data:${mimeType};base64,${audioPart.data}`);
         await audio.play();
-      } catch (err) {
-        console.warn('JADA TTS fallback:', err);
+      } catch {
         speak(text);
       }
     }
 
-    // ---- LOCAL COMMAND ROUTER ($0) ----
+    // ---- COMMAND ROUTER ----
     async function handleCommand(raw) {
       const input = raw.trim();
       if (!input) return;
@@ -467,6 +472,46 @@
         return;
       }
 
+      if (lower.includes('calendar') || lower.includes('schedule') || lower.includes('my day')) {
+        setOrbState('thinking', 'CALENDAR');
+        try {
+          const data = await callBridge({ action: 'agenda' });
+          setOrbState('idle', 'READY');
+          if (!data?.ok) {
+            speak(`Couldn't pull your calendar yet, ${name}—check the bridge URL and token in VAULT.`);
+            return;
+          }
+          if (!data.events?.length) {
+            speak(`Your calendar is wide open for the next 24 hours, ${name}.`);
+            return;
+          }
+          const summary = data.events.slice(0, 3).map(e => e.title).join(', ');
+          speak(`You've got ${data.events.length} on deck, ${name}: ${summary}.`);
+        } catch {
+          setOrbState('alert', 'BRIDGE ERROR');
+          speak(`Calendar bridge didn't respond, ${name}.`);
+        }
+        return;
+      }
+
+      if (lower.includes('inbox') || lower.includes('emails') || lower.includes('check mail')) {
+        setOrbState('thinking', 'INBOX');
+        try {
+          const data = await callBridge({ action: 'inbox' });
+          setOrbState('idle', 'READY');
+          if (!data?.ok) {
+            speak(`Inbox bridge didn't pick up, ${name}. Double-check VAULT.`);
+            return;
+          }
+          const top = data.messages?.[0];
+          speak(top ? `Latest email, ${name}: "${top.subject}" from ${top.from}.` : `Inbox is clear, ${name}.`);
+        } catch {
+          setOrbState('alert', 'BRIDGE ERROR');
+          speak(`Inbox bridge didn't respond, ${name}.`);
+        }
+        return;
+      }
+
       if (lower.includes('google maps') || lower.includes('how far') || lower.includes('directions to')) {
         const dest = input.replace(/.*(to|far is)/i, '').trim() || '';
         const url = dest
@@ -490,85 +535,96 @@
         const acUrl = localStorage.getItem(STORE.acUrl) || 'https://home.google.com';
         window.open(acUrl, '_blank');
         setOrbState('idle', 'HOME HANDOFF');
-        speak(`Handing you off to your Home / AC controls, ${name}.`);
+        speak(`Handing you off to Home and AC controls, ${name}.`);
         return;
       }
 
       if (lower.includes('bank') || lower.includes('balance') || lower.includes('csv')) {
         const bankData = localStorage.getItem(STORE.bank);
         if (!bankData) {
-          speak(`No banking snapshot loaded yet, ${name}. Tap VAULT to paste a read-only CSV.`);
+          speak(`No banking snapshot in VAULT yet, ${name}.`);
         } else {
           const lines = maskSensitive(bankData).split('\n').filter(Boolean);
-          speak(`Pulled your local snapshot, ${name}—${lines.length} lines stored. First line: ${lines[0].slice(0, 60)}.`);
+          speak(`Got ${lines.length} masked lines in VAULT, ${name}. First line: ${lines[0].slice(0, 60)}.`);
         }
         return;
       }
 
-// Gemini API Brain with 503 retry + fallback
-const apiKey = localStorage.getItem(STORE.apiKey);
-if (apiKey) {
-  setOrbState('thinking', 'THINKING');
-  try {
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const sysPrompt = `You are JADA (Jameisha-inspired Artificial Digital Assistant), a smooth, warm, composed, soulful executive assistant for ${name}. Current local time: ${nowTime}. Context: ${isWork ? 'work hours, keep recruiting drafts sharp' : 'after hours, relaxed vibe'}. Keep replies concise and natural for voice (2-3 sentences max).`;
-    const payload = JSON.stringify({
-      system_instruction: { parts: [{ text: sysPrompt }] },
-      contents: [{ parts: [{ text: maskSensitive(input) }] }]
-    });
+      // Gemini Brain (best-friend + breaking news + pop culture + recruiting talent)
+      const apiKey = localStorage.getItem(STORE.apiKey);
+      if (apiKey) {
+        setOrbState('thinking', 'THINKING');
+        try {
+          const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const notes = localStorage.getItem(STORE.notes) || '';
+          const includeNotes = /vault|note|private|personal/i.test(lower);
+          const sysPrompt =
+            `You are JADA (Jameisha-inspired Artificial Digital Assistant), ${name}'s day-one best friend with recruiting-level sourcing instincts and encyclopedic command of breaking news, sports, music, and pop culture. ` +
+            `Current local time: ${nowTime}. Context: ${isWork ? 'work hours, keep recruiting/ops notes crisp' : 'after hours, front-porch bestie energy'}. ` +
+            `Speak with natural African American Vernacular cadence, warmth, and dry wit—never a caricature. Keep replies concise for voice (2-3 sentences max). ` +
+            `Note: Avengers: Doomsday released in theaters in December 2026 (Avengers: Secret Wars is set for December 2027); do not claim Doomsday is unreleased.`;
 
-    const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
-    let reply = null;
-    let lastStatus = 0;
-    let lastMsg = '';
+          const promptText = includeNotes && notes
+            ? `${maskSensitive(input)}\n\n[Vault Notes]: ${maskSensitive(notes)}`
+            : maskSensitive(input);
 
-    for (const model of models) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload
-        });
-        const data = await res.json();
-        lastStatus = res.status;
-        lastMsg = data?.error?.message || `HTTP ${res.status}`;
+          const payload = JSON.stringify({
+            system_instruction: { parts: [{ text: sysPrompt }] },
+            contents: [{ parts: [{ text: promptText }] }]
+          });
 
-        if (res.ok) {
-          reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          break;
+          const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
+          let reply = null;
+          let lastStatus = 0;
+          let lastMsg = '';
+
+          for (const model of models) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload
+              });
+              const data = await res.json();
+              lastStatus = res.status;
+              lastMsg = data?.error?.message || `HTTP ${res.status}`;
+              if (res.ok) {
+                reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                break;
+              }
+              if (res.status !== 503 && res.status !== 429) break;
+              await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
+            }
+            if (reply) break;
+          }
+
+          if (!reply) {
+            setOrbState('alert', 'API ERROR');
+            speak(`API error ${lastStatus}: ${lastMsg}`);
+            return;
+          }
+
+          setOrbState('idle', 'READY');
+          await speakWithJada(reply, apiKey);
+          return;
+        } catch {
+          setOrbState('idle', 'READY');
+          speak(`API check failed, ${name}. Staying on local mode for now.`);
+          return;
         }
-        if (res.status !== 503 && res.status !== 429) break;
-        await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
       }
-      if (reply) break;
-    }
-
-    if (!reply) {
-      setOrbState('alert', 'API ERROR');
-      speak(`API error ${lastStatus}: ${lastMsg}`);
-      return;
-    }
-
-    setOrbState('idle', 'READY');
-    await speakWithJada(reply, apiKey);
-    return;
-  } catch {
-    setOrbState('idle', 'READY');
-    speak(`API check failed, ${name}. Staying on local mode for now.`);
-    return;
-  }
-}
-
 
       // $0 Local Fallback
       setOrbState('thinking', 'THINKING');
       setTimeout(() => {
         setOrbState('idle', 'READY');
-        if (/recruit|candidate|boolean|sourcing|interview/.test(lower)) {
-          speak(`In recruiting mode, ${name}: tighten your must-have criteria first, run a clean boolean string, and keep outreach direct.`);
+        if (/doomsday|marvel|avengers|movie|box office/i.test(lower)) {
+          speak(`Doomsday already shook the box office in December 2026, ${name}—add a Gemini key in VAULT if you want full breakdowns.`);
+        } else if (/recruit|candidate|boolean|sourcing|interview/i.test(lower)) {
+          speak(`Look, ${name}, lock the must-haves first, run a clean boolean, and skip the copy-paste outreach.`);
         } else {
-          speak(`Heard you, ${name}. I'm running in local mode right now—ready for reminders, maps, dialer, AC handoff, or your Vault CSV.`);
+          speak(`I hear you, ${name}. Local mode is live for reminders, calendar, inbox, maps, dialer, and AC.`);
         }
       }, 650);
     }
@@ -595,16 +651,13 @@ if (apiKey) {
       recog.interimResults = false;
       recog.onstart = () => { micBtn.classList.add('listening'); setOrbState('listening', 'LISTENING'); };
       recog.onend = () => { micBtn.classList.remove('listening'); if (orbState === 'listening') setOrbState('idle', 'READY'); };
-      recog.onresult = e => {
-        const transcript = e.results[0][0].transcript;
-        handleCommand(transcript);
-      };
+      recog.onresult = e => handleCommand(e.results[0][0].transcript);
       micBtn.addEventListener('click', () => { try { recog.start(); } catch {} });
     } else {
       micBtn.addEventListener('click', () => speak('Voice input is not supported in this browser—use Chrome on Android.'));
     }
 
-    // ---- VAULT MODAL ----
+    // ---- VAULT ----
     const vaultModal = document.getElementById('vaultModal');
     const pinGate = document.getElementById('pinGate');
     const vaultBody = document.getElementById('vaultBody');
@@ -621,15 +674,14 @@ if (apiKey) {
       const entered = document.getElementById('pinInput').value.trim();
       const savedPin = localStorage.getItem(STORE.pin);
       if (!entered || entered.length < 4) return;
-      if (!savedPin) {
-        localStorage.setItem(STORE.pin, entered);
-      } else if (entered !== savedPin) {
-        alert('Wrong PIN.');
-        return;
-      }
+      if (!savedPin) localStorage.setItem(STORE.pin, entered);
+      else if (entered !== savedPin) { alert('Wrong PIN.'); return; }
+
       document.getElementById('vaultNotes').value = localStorage.getItem(STORE.notes) || '';
       document.getElementById('vaultBank').value = localStorage.getItem(STORE.bank) || '';
       document.getElementById('apiKeyInput').value = localStorage.getItem(STORE.apiKey) || '';
+      document.getElementById('gasUrlInput').value = localStorage.getItem(STORE.gasUrl) || '';
+      document.getElementById('gasTokenInput').value = localStorage.getItem(STORE.gasToken) || '';
       document.getElementById('acUrlInput').value = localStorage.getItem(STORE.acUrl) || '';
       pinGate.style.display = 'none';
       vaultBody.style.display = 'block';
@@ -639,6 +691,8 @@ if (apiKey) {
       localStorage.setItem(STORE.notes, document.getElementById('vaultNotes').value);
       localStorage.setItem(STORE.bank, document.getElementById('vaultBank').value);
       localStorage.setItem(STORE.apiKey, document.getElementById('apiKeyInput').value.trim());
+      localStorage.setItem(STORE.gasUrl, document.getElementById('gasUrlInput').value.trim());
+      localStorage.setItem(STORE.gasToken, document.getElementById('gasTokenInput').value.trim());
       localStorage.setItem(STORE.acUrl, document.getElementById('acUrlInput').value.trim());
       vaultModal.classList.remove('open');
       speak(`Vault updated and locked, ${getAddress().name}.`);
@@ -653,7 +707,7 @@ if (apiKey) {
       }
     });
 
-    // ---- J.A.R.V.I.S. NEURAL BRAIN + LIGHTNING CHARGES ----
+    // ---- NEURAL BRAIN + LIGHTNING CHARGES ----
     const canvas = document.getElementById('orbCanvas');
     const ctx = canvas.getContext('2d');
     const particles = Array.from({ length: 280 }, (_, i) => ({
@@ -678,9 +732,10 @@ if (apiKey) {
       for (let s = 1; s < segments; s++) {
         const ratio = s / segments;
         const jitter = (1 - Math.abs(ratio - 0.5) * 1.6) * 11;
-        const px = x1 + (x2 - x1) * ratio + (Math.random() - 0.5) * jitter;
-        const py = y1 + (y2 - y1) * ratio + (Math.random() - 0.5) * jitter;
-        ctx.lineTo(px, py);
+        ctx.lineTo(
+          x1 + (x2 - x1) * ratio + (Math.random() - 0.5) * jitter,
+          y1 + (y2 - y1) * ratio + (Math.random() - 0.5) * jitter
+        );
       }
       ctx.lineTo(x2, y2);
       ctx.stroke();
@@ -698,7 +753,6 @@ if (apiKey) {
       const speedMult = orbState === 'thinking' ? 2.5 : orbState === 'listening' ? 1.85 : 1.05;
       t += 0.015 * speedMult;
 
-      // Larger core glow
       const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 195);
       grad.addColorStop(0, `rgba(${coreColor}, 0.36)`);
       grad.addColorStop(0.55, `rgba(${coreColor}, 0.09)`);
@@ -706,7 +760,6 @@ if (apiKey) {
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(cx, cy, 195, 0, Math.PI * 2); ctx.fill();
 
-      // Rotating neural orbital rings
       for (let r = 0; r < 6; r++) {
         ctx.save();
         ctx.translate(cx, cy);
@@ -720,7 +773,6 @@ if (apiKey) {
         ctx.restore();
       }
 
-      // Project 280 neurons
       const projected = particles.map(p => {
         p.theta += p.speed * speedMult;
         const rad = 132 + Math.sin(t * 2 + p.phi * 3) * (orbState === 'listening' ? 12 : 5);
@@ -728,22 +780,14 @@ if (apiKey) {
         const y = rad * Math.cos(p.phi);
         const z = rad * Math.sin(p.phi) * Math.sin(p.theta);
         const scale = (z + 240) / 340;
-        return {
-          px: cx + x * scale,
-          py: cy + y * scale,
-          scale,
-          size: p.size
-        };
+        return { px: cx + x * scale, py: cy + y * scale, scale, size: p.size };
       });
 
-      // Subtle synaptic bridges between nearby neurons
       ctx.lineWidth = 0.65;
       for (let i = 0; i < projected.length; i += 2) {
         const a = projected[i];
         const b = projected[(i + 7) % projected.length];
-        const dx = a.px - b.px;
-        const dy = a.py - b.py;
-        const dist = Math.hypot(dx, dy);
+        const dist = Math.hypot(a.px - b.px, a.py - b.py);
         if (dist < 42) {
           ctx.strokeStyle = `rgba(${coreColor}, ${(1 - dist / 42) * 0.16})`;
           ctx.beginPath();
@@ -753,7 +797,6 @@ if (apiKey) {
         }
       }
 
-      // Spawn small lightning charges
       sparkCooldown -= speedMult;
       if (sparkCooldown <= 0) {
         const burstCount = orbState === 'thinking' ? 5 : orbState === 'listening' ? 3 : 2;
@@ -775,7 +818,6 @@ if (apiKey) {
         sp.life -= sp.decay;
       });
 
-      // Draw neurons
       projected.forEach(pt => {
         ctx.fillStyle = `rgba(${isGold || isAlert ? coreColor : '248, 250, 252'}, ${0.28 + pt.scale * 0.65})`;
         ctx.beginPath();
