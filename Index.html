@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0F1E36" />
+  <title>JADA — Jameisha-inspired Artificial Digital Assistant</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230F1E36'/%3E%3Ccircle cx='54' cy='54' r='42' fill='none' stroke='%23CBD5E1' stroke-width='2' opacity='0.45'/%3E%3Cpath d='M62 28v37c0 11-7 17-17 17-6 0-11-3-14-7l6-5c2 3 5 5 8 5 6 0 9-4 9-10V28h8z' fill='%23F8FAFC'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --navy: #0F1E36;
+      --navy-deep: #091324;
+      --panel: #162847;
+      --white: #F8FAFC;
+      --grey: #CBD5E1;
+      --muted: #8FA3C0;
+      --gold: #F5B041;
+      --gold-glow: rgba(245, 176, 65, 0.55);
+      --danger: #F87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 42%, #193158 0%, var(--navy) 52%, var(--navy-deep) 100%);
+      color: var(--white);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(203, 213, 225, 0.14);
+      background: rgba(9, 19, 36, 0.55);
+      backdrop-filter: blur(8px);
+      z-index: 5;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo-j {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--navy);
+      border: 1.5px solid var(--grey);
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 19px; color: var(--white);
+      box-shadow: 0 0 12px rgba(203, 213, 225, 0.18);
+    }
+    .brand-text .title { font-weight: 700; letter-spacing: 1.5px; font-size: 15px; }
+    .brand-text .sub { font-size: 10px; color: var(--grey); letter-spacing: 0.4px; }
+    .mode-pill {
+      font-size: 11px; font-weight: 600; color: var(--grey);
+      padding: 5px 10px; border-radius: 999px;
+      border: 1px solid rgba(203, 213, 225, 0.28);
+      background: rgba(22, 40, 71, 0.65);
+    }
+    .vault-btn {
+      background: var(--panel); color: var(--white);
+      border: 1px solid rgba(203, 213, 225, 0.35);
+      padding: 6px 12px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+
+    /* Center Stage */
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 8px 16px;
+      overflow: hidden;
+    }
+    #orbCanvas {
+      width: min(76vw, 310px);
+      height: min(76vw, 310px);
+      display: block;
+    }
+    .state-label {
+      margin-top: 2px;
+      font-size: 11px;
+      letter-spacing: 2.2px;
+      color: var(--grey);
+      text-transform: uppercase;
+    }
+    .state-label.thinking { color: var(--gold); }
+    .state-label.alert { color: var(--danger); }
+
+    .reply-box {
+      width: 100%;
+      max-width: 540px;
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(9, 19, 36, 0.65);
+      border: 1px solid rgba(203, 213, 225, 0.2);
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--white);
+      max-height: 112px;
+      overflow-y: auto;
+      user-select: text;
+    }
+
+    /* Quick Action Chips */
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 8px 14px 4px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto;
+      font-size: 12px;
+      color: var(--grey);
+      background: rgba(22, 40, 71, 0.72);
+      border: 1px solid rgba(203, 213, 225, 0.22);
+      border-radius: 999px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+
+    /* Bottom Dock */
+    .dock {
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+      background: rgba(9, 19, 36, 0.8);
+      border-top: 1px solid rgba(203, 213, 225, 0.16);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 1px solid rgba(203, 213, 225, 0.32);
+      background: var(--panel);
+      color: var(--white);
+      font-size: 18px;
+      display: grid; place-items: center;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .icon-btn.listening {
+      border-color: var(--gold);
+      box-shadow: 0 0 16px var(--gold-glow);
+      color: var(--gold);
+    }
+    .text-input {
+      flex: 1;
+      height: 44px;
+      border-radius: 22px;
+      border: 1px solid rgba(203, 213, 225, 0.28);
+      background: rgba(22, 40, 71, 0.75);
+      color: var(--white);
+      padding: 0 16px;
+      font-size: 14px;
+      outline: none;
+    }
+    .text-input::placeholder { color: var(--muted); }
+    .send-btn {
+      height: 44px; padding: 0 16px; border-radius: 22px;
+      border: none; background: var(--white); color: var(--navy);
+      font-weight: 700; font-size: 13px; cursor: pointer; flex-shrink: 0;
+    }
+
+    /* Vault Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(4, 9, 18, 0.86);
+      display: none; place-items: center; padding: 16px; z-index: 20;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%; max-width: 420px; max-height: 86dvh; overflow-y: auto;
+      background: var(--navy);
+      border: 1px solid rgba(203, 213, 225, 0.32);
+      border-radius: 16px; padding: 16px;
+    }
+    .modal h2 { font-size: 16px; margin-bottom: 4px; }
+    .modal p { font-size: 12px; color: var(--grey); margin-bottom: 12px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11px; color: var(--grey); margin-bottom: 4px; }
+    .field input, .field textarea {
+      width: 100%; border-radius: 8px;
+      border: 1px solid rgba(203, 213, 225, 0.28);
+      background: var(--navy-deep); color: var(--white);
+      padding: 8px 10px; font-size: 13px;
+    }
+    .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .btn {
+      padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(203, 213, 225, 0.3);
+      background: var(--panel); color: var(--white); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn.primary { background: var(--white); color: var(--navy); border-color: var(--white); }
+    .btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-j">J</div>
+      <div class="brand-text">
+        <div class="title">JADA</div>
+        <div class="sub">Jameisha-inspired Digital Assistant</div>
+      </div>
+    </div>
+    <div class="mode-pill" id="modePill">WORK: MR. WILSON</div>
+    <button class="vault-btn" id="vaultBtn">VAULT</button>
+  </header>
+
+  <main class="stage">
+    <canvas id="orbCanvas" width="320" height="320"></canvas>
+    <div class="state-label" id="stateLabel">READY</div>
+    <div class="reply-box" id="replyBox">Tap the mic or type a command.</div>
+  </main>
+
+  <div class="chips">
+    <button class="chip" data-cmd="remind me to follow up with candidates">Set Reminder</button>
+    <button class="chip" data-cmd="check my overdue reminders">Overdue Check</button>
+    <button class="chip" data-cmd="open google maps to downtown">Google Maps</button>
+    <button class="chip" data-cmd="call">Dialer</button>
+    <button class="chip" data-cmd="check my bank summary">Bank CSV</button>
+    <button class="chip" data-cmd="open ac app">AC / Home</button>
+  </div>
+
+  <footer class="dock">
+    <button class="icon-btn" id="micBtn" title="Push to Talk">🎤</button>
+    <input class="text-input" id="textInput" type="text" placeholder="Talk or type to JADA..." autocomplete="off" />
+    <button class="send-btn" id="sendBtn">Send</button>
+  </footer>
+
+  <!-- Eyes-Only Vault Modal -->
+  <div class="modal-backdrop" id="vaultModal">
+    <div class="modal">
+      <h2>🔒 Eyes-Only Vault</h2>
+      <p>Stored locally on this phone only. Account numbers are masked before any AI API call.</p>
+
+      <div id="pinGate">
+        <div class="field">
+          <label>Enter Vault PIN (default first time: set any 4+ digits)</label>
+          <input type="password" id="pinInput" inputmode="numeric" placeholder="PIN" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn primary" id="unlockVaultBtn">Unlock Vault</button>
+          <button class="btn" id="closeVaultBtn1">Close</button>
+        </div>
+      </div>
+
+      <div id="vaultBody" style="display:none;">
+        <div class="field">
+          <label>Personal Notes (Only sent when you ask for them)</label>
+          <textarea id="vaultNotes" rows="3" placeholder="Private reminders, preferences, recruiting notes..."></textarea>
+        </div>
+        <div class="field">
+          <label>Masked Banking CSV / Snapshot</label>
+          <textarea id="vaultBank" rows="3" placeholder="Paste read-only CSV lines here (numbers are masked automatically)"></textarea>
+        </div>
+        <div class="field">
+          <label>Optional Free-Tier Gemini API Key (Stored locally only)</label>
+          <input type="password" id="apiKeyInput" placeholder="AIza... (leave blank for $0 local mode)" />
+        </div>
+        <div class="field">
+          <label>Custom AC / Google Home Deep Link URL (Optional)</label>
+          <input type="text" id="acUrlInput" placeholder="e.g. https://home.google.com or app scheme" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn primary" id="saveVaultBtn">Save Securely</button>
+          <button class="btn danger" id="wipeBtn">Panic Wipe</button>
+          <button class="btn" id="closeVaultBtn2">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---- STATE & STORAGE ----
+    const STORE = {
+      pin: 'jada_pin',
+      notes: 'jada_notes',
+      bank: 'jada_bank',
+      apiKey: 'jada_apikey',
+      acUrl: 'jada_ac_url',
+      reminders: 'jada_reminders'
+    };
+
+    let orbState = 'idle'; // idle | listening | thinking | alert
+    let lastSpeak = '';
+    const replyBox = document.getElementById('replyBox');
+    const stateLabel = document.getElementById('stateLabel');
+    const modePill = document.getElementById('modePill');
+    const textInput = document.getElementById('textInput');
+    const micBtn = document.getElementById('micBtn');
+
+    // Time-based address: Mr. Wilson (Mon-Fri 8AM-6PM), Mike (after 6PM / weekends)
+    function getAddress() {
+      const now = new Date();
+      const day = now.getDay(); // 0=Sun, 6=Sat
+      const hr = now.getHours();
+      const isWork = day >= 1 && day <= 5 && hr >= 8 && hr < 18;
+      modePill.textContent = isWork ? 'WORK: MR. WILSON' : 'OFF-CLOCK: MIKE';
+      return { name: isWork ? 'Mr. Wilson' : 'Mike', isWork };
+    }
+    getAddress();
+    setInterval(getAddress, 60000);
+
+    function setOrbState(state, labelText) {
+      orbState = state;
+      stateLabel.className = 'state-label' + (state === 'thinking' ? ' thinking' : state === 'alert' ? ' alert' : '');
+      stateLabel.textContent = labelText || state.toUpperCase();
+    }
+
+    function speak(text) {
+      replyBox.textContent = text;
+      lastSpeak = text;
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find(v => /en-US/i.test(v.lang) && /female|aria|samantha|ava|zira|jenny|google us english/i.test(v.name)) || voices.find(v => /en-US/i.test(v.lang));
+      if (preferred) u.voice = preferred;
+      u.rate = 1.03;
+      u.pitch = 1.06;
+      window.speechSynthesis.speak(u);
+    }
+
+    // Mask sensitive digits before leaving the device
+    function maskSensitive(str) {
+      return (str || '').replace(/\b\d{4,}\b/g, m => '[NUM_ENDING_' + m.slice(-4) + ']');
+    }
+
+    // Greeting on load
+    window.addEventListener('load', () => {
+      const { name } = getAddress();
+      replyBox.textContent = `Ready when you are, ${name}. Tap the mic or type to get moving.`;
+    });
+
+    // ---- REMINDERS (3-STAGE ESCALATION) ----
+    function getReminders() {
+      try { return JSON.parse(localStorage.getItem(STORE.reminders) || '[]'); } catch { return []; }
+    }
+    function saveReminders(list) {
+      localStorage.setItem(STORE.reminders, JSON.stringify(list));
+    }
+
+    function addReminder(text) {
+      const list = getReminders();
+      list.push({ id: Date.now(), text, strikes: 0, created: Date.now() });
+      saveReminders(list);
+    }
+
+    function checkOverdueResponse() {
+      const { name } = getAddress();
+      const list = getReminders();
+      if (!list.length) return `Zero overdue reminders, ${name}. Look at you actually keeping it together for once.`;
+      const item = list[0];
+      item.strikes += 1;
+      saveReminders(list);
+      setOrbState('alert', 'OVERDUE ALERT');
+      if (item.strikes === 1) {
+        return `Heads up, ${name}—you still owe me: "${item.text}". Handle it before I start bugging you.`;
+      } else if (item.strikes === 2) {
+        return `For real, ${name}? "${item.text}" is still sitting there. Stop stalling and knock it out.`;
+      }
+      return `${name}, deadass—this is strike ${item.strikes}. "${item.text}" is in purgatory. Either do it right now or tell me "clear reminders" so I can stop chasing you.`;
+    }
+
+    // ---- LOCAL COMMAND ROUTER ($0) ----
+    async function handleCommand(raw) {
+      const input = raw.trim();
+      if (!input) return;
+      const lower = input.toLowerCase();
+      const { name, isWork } = getAddress();
+
+      // Clear reminders
+      if (lower.includes('clear reminders')) {
+        saveReminders([]);
+        setOrbState('idle', 'READY');
+        speak(`Bet, ${name}. Cleared the board. Don't let it pile up again.`);
+        return;
+      }
+
+      // Add reminder
+      if (lower.startsWith('remind me')) {
+        const task = input.replace(/^remind me( to)?/i, '').trim() || 'that follow-up';
+        addReminder(task);
+        setOrbState('idle', 'SAVED');
+        speak(`Locked in, ${name}. I'll hold you to "${task}"—don't make me escalate on you.`);
+        return;
+      }
+
+      // Check overdue
+      if (lower.includes('overdue') || lower.includes('my reminders')) {
+        speak(checkOverdueResponse());
+        return;
+      }
+
+      // Google Maps handoff
+      if (lower.includes('google maps') || lower.includes('how far') || lower.includes('directions to')) {
+        const dest = input.replace(/.*(to|far is)/i, '').trim() || '';
+        const url = dest
+          ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
+          : `https://www.google.com/maps`;
+        window.open(url, '_blank');
+        setOrbState('idle', 'MAPS OPEN');
+        speak(dest
+          ? `Say less, ${name}. Pulling up Google Maps to ${dest}. Check your drive time and don't leave late.`
+          : `Opening Google Maps, ${name}.`);
+        return;
+      }
+
+      // Phone dialer intent
+      if (lower.startsWith('call')) {
+        const num = input.replace(/[^0-9+*#]/g, '');
+        window.location.href = `tel:${num}`;
+        setOrbState('idle', 'DIALER OPEN');
+        speak(num ? `Opening your dialer for ${num}, ${name}. You confirm and hit send.` : `Opening your dialer, ${name}. Pick who you're calling.`);
+        return;
+      }
+
+      // AC / Google Home handoff
+      if (lower.includes('ac app') || lower.includes('air conditioner') || lower.includes('google home')) {
+        const acUrl = localStorage.getItem(STORE.acUrl) || 'https://home.google.com';
+        window.open(acUrl, '_blank');
+        setOrbState('idle', 'HOME HANDOFF');
+        speak(`Handing you off to your Home / AC controls, ${name}.`);
+        return;
+      }
+
+      // Local bank CSV summary
+      if (lower.includes('bank') || lower.includes('balance') || lower.includes('csv')) {
+        const bankData = localStorage.getItem(STORE.bank);
+        if (!bankData) {
+          speak(`No banking snapshot loaded yet, ${name}. Tap VAULT up top and paste a read-only CSV whenever you're ready.`);
+        } else {
+          const lines = maskSensitive(bankData).split('\n').filter(Boolean);
+          speak(`Pulled your local snapshot, ${name}—${lines.length} lines stored in your vault. First line reads: ${lines[0].slice(0, 60)}.`);
+        }
+        return;
+      }
+
+      // Optional Gemini API Brain (only if key is saved in Vault)
+      const apiKey = localStorage.getItem(STORE.apiKey);
+      if (apiKey) {
+        setOrbState('thinking', 'THINKING');
+        try {
+          const sysPrompt = `You are JADA (Jameisha-inspired Artificial Digital Assistant), a sharp 25-year-old Black African American woman and recruiting/talent-acquisition expert. Address the user as "${name}" (${isWork ? 'work hours, keep recruiting drafts crisp' : 'after 6 PM, relaxed vibe'}). Mix in light natural slang when appropriate, give one-line dry sassy comebacks if the user gets smart, and stay concise for voice playback (2-3 sentences max).`;
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: sysPrompt }] },
+              contents: [{ parts: [{ text: maskSensitive(input) }] }]
+            })
+          });
+          const data = await res.json();
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || `My signal hiccuped, ${name}. Try me again.`;
+          setOrbState('idle', 'READY');
+          speak(reply);
+          return;
+        } catch {
+          setOrbState('idle', 'READY');
+          speak(`API check failed, ${name}. Staying on local mode for now.`);
+          return;
+        }
+      }
+
+      // $0 Local Fallback (sassy + recruiting aware)
+      setOrbState('thinking', 'THINKING');
+      setTimeout(() => {
+        setOrbState('idle', 'READY');
+        if (/relax|chill|smart|calm down|visionary/.test(lower)) {
+          speak(`Relax? ${name}, I'm the only one keeping your day on track. What do you actually need?`);
+        } else if (/recruit|candidate|boolean|sourcing|interview/.test(lower)) {
+          speak(`In recruiting mode, ${name}: tighten your must-have criteria first, run a clean boolean string, and drop the generic outreach. Paste a Gemini API key in VAULT when you want me generating full drafts live.`);
+        } else {
+          speak(`Heard you, ${name}. I'm running in $0 local mode right now—I can handle reminders, overdue alerts, Google Maps, dialer, AC handoff, and your Vault CSV. Add a free Gemini key in VAULT for full Q&A.`);
+        }
+      }, 650);
+    }
+
+    // ---- CONTROLS ----
+    document.getElementById('sendBtn').addEventListener('click', () => {
+      handleCommand(textInput.value);
+      textInput.value = '';
+    });
+    textInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        handleCommand(textInput.value);
+        textInput.value = '';
+      }
+    });
+    document.querySelectorAll('.chip').forEach(btn => {
+      btn.addEventListener('click', () => handleCommand(btn.dataset.cmd));
+    });
+
+    // Push-to-Talk STT
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recog = new SpeechRecognition();
+      recog.lang = 'en-US';
+      recog.interimResults = false;
+      recog.onstart = () => { micBtn.classList.add('listening'); setOrbState('listening', 'LISTENING'); };
+      recog.onend = () => { micBtn.classList.remove('listening'); if (orbState === 'listening') setOrbState('idle', 'READY'); };
+      recog.onresult = e => {
+        const transcript = e.results[0][0].transcript;
+        textInput.value = transcript;
+        handleCommand(transcript);
+        textInput.value = '';
+      };
+      micBtn.addEventListener('click', () => { try { recog.start(); } catch {} });
+    } else {
+      micBtn.addEventListener('click', () => speak('Voice input is not supported in this browser—use Chrome on Android.'));
+    }
+
+    // ---- VAULT MODAL ----
+    const vaultModal = document.getElementById('vaultModal');
+    const pinGate = document.getElementById('pinGate');
+    const vaultBody = document.getElementById('vaultBody');
+    document.getElementById('vaultBtn').addEventListener('click', () => {
+      pinGate.style.display = 'block';
+      vaultBody.style.display = 'none';
+      document.getElementById('pinInput').value = '';
+      vaultModal.classList.add('open');
+    });
+    document.getElementById('closeVaultBtn1').onclick = () => vaultModal.classList.remove('open');
+    document.getElementById('closeVaultBtn2').onclick = () => vaultModal.classList.remove('open');
+
+    document.getElementById('unlockVaultBtn').addEventListener('click', () => {
+      const entered = document.getElementById('pinInput').value.trim();
+      const savedPin = localStorage.getItem(STORE.pin);
+      if (!entered || entered.length < 4) return;
+      if (!savedPin) {
+        localStorage.setItem(STORE.pin, entered);
+      } else if (entered !== savedPin) {
+        alert('Wrong PIN.');
+        return;
+      }
+      document.getElementById('vaultNotes').value = localStorage.getItem(STORE.notes) || '';
+      document.getElementById('vaultBank').value = localStorage.getItem(STORE.bank) || '';
+      document.getElementById('apiKeyInput').value = localStorage.getItem(STORE.apiKey) || '';
+      document.getElementById('acUrlInput').value = localStorage.getItem(STORE.acUrl) || '';
+      pinGate.style.display = 'none';
+      vaultBody.style.display = 'block';
+    });
+
+    document.getElementById('saveVaultBtn').addEventListener('click', () => {
+      localStorage.setItem(STORE.notes, document.getElementById('vaultNotes').value);
+      localStorage.setItem(STORE.bank, document.getElementById('vaultBank').value);
+      localStorage.setItem(STORE.apiKey, document.getElementById('apiKeyInput').value.trim());
+      localStorage.setItem(STORE.acUrl, document.getElementById('acUrlInput').value.trim());
+      vaultModal.classList.remove('open');
+      speak(`Vault updated and locked, ${getAddress().name}.`);
+    });
+
+    document.getElementById('wipeBtn').addEventListener('click', () => {
+      if (confirm('Panic wipe all local JADA Vault data and reminders?')) {
+        Object.values(STORE).forEach(k => localStorage.removeItem(k));
+        vaultModal.classList.remove('open');
+        setOrbState('idle', 'WIPED');
+        speak('Everything local is wiped clean.');
+      }
+    });
+
+    // ---- J.A.R.V.I.S. / ULTRON ORBITAL PARTICLE SPHERE ----
+    const canvas = document.getElementById('orbCanvas');
+    const ctx = canvas.getContext('2d');
+    const particles = Array.from({ length: 140 }, (_, i) => ({
+      theta: Math.random() * Math.PI * 2,
+      phi: Math.acos(2 * Math.random() - 1),
+      speed: (0.004 + Math.random() * 0.01) * (i % 2 ? 1 : -1),
+      size: 1 + Math.random() * 2
+    }));
+    let t = 0;
+
+    function drawOrb() {
+      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+      ctx.clearRect(0, 0, w, h);
+
+      const isGold = orbState === 'thinking' || orbState === 'listening';
+      const isAlert = orbState === 'alert';
+      const coreColor = isAlert ? '248, 113, 113' : isGold ? '245, 176, 65' : '203, 213, 225';
+      const speedMult = orbState === 'thinking' ? 2.6 : orbState === 'listening' ? 1.8 : 1;
+      t += 0.015 * speedMult;
+
+      // Ambient glow
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 128);
+      grad.addColorStop(0, `rgba(${coreColor}, 0.35)`);
+      grad.addColorStop(0.55, `rgba(${coreColor}, 0.08)`);
+      grad.addColorStop(1, 'rgba(15, 30, 54, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, 128, 0, Math.PI * 2); ctx.fill();
+
+      // Rotating wireframe arcs
+      for (let r = 0; r < 5; r++) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * (r % 2 === 0 ? 0.5 : -0.4) + r * 0.7);
+        ctx.scale(1, 0.38 + (r % 3) * 0.22);
+        ctx.strokeStyle = `rgba(${coreColor}, ${0.28 + (r === 0 ? 0.25 : 0)})`;
+        ctx.lineWidth = r === 0 ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 86 + r * 8, 0, Math.PI * 1.65);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3D particle shell
+      particles.forEach(p => {
+        p.theta += p.speed * speedMult;
+        const r = 92 + Math.sin(t * 2 + p.phi * 3) * (orbState === 'listening' ? 8 : 3);
+        const x = r * Math.sin(p.phi) * Math.cos(p.theta);
+        const y = r * Math.cos(p.phi);
+        const z = r * Math.sin(p.phi) * Math.sin(p.theta);
+        const scale = (z + 180) / 260;
+        ctx.fillStyle = `rgba(${isGold || isAlert ? coreColor : '248, 250, 252'}, ${0.25 + scale * 0.6})`;
+        ctx.beginPath();
+        ctx.arc(cx + x * scale, cy + y * scale, p.size * scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      requestAnimationFrame(drawOrb);
+    }
+    drawOrb();
+  </script>
+</body>
+</html>
