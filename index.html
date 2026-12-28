@@ -401,26 +401,38 @@
 
       const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
       try {
-        const res = await fetch(ttsUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: 'Despina' }
-                }
-              }
-            }
-          })
-        });
+        const res = await fetch(
+  `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+  {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: sysPrompt }] },
+      contents: [{ parts: [{ text: maskSensitive(input) }] }]
+    })
+  }
+);
 
-        if (!res.ok) {
-          console.warn('TTS HTTP error:', res.status);
-          speak(text);
-          return;
+const data = await res.json();
+
+if (!res.ok) {
+  const errMsg = data?.error?.message || `HTTP ${res.status}`;
+  setOrbState('alert', 'API ERROR');
+  speak(`API error ${res.status}: ${errMsg}`);
+  return;
+}
+
+const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+if (!reply) {
+  setOrbState('alert', 'EMPTY REPLY');
+  speak(`No text returned from Gemini. Check your API key or model access.`);
+  return;
+}
+
+setOrbState('idle', 'READY');
+await speakWithJada(reply, apiKey);
+return;
+
         }
 
         const data = await res.json();
