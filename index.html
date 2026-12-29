@@ -399,7 +399,7 @@
       setOrbState('thinking', 'SEARCHING LIVE');
 
       const wantsNews = /news|jax|jacksonville|cnn|bbc|npr|reuters|ap|stock|market|headline|breaking/i.test(lower);
-      const rssDigest = wantsNews
+      const rssDigest = '';
         ? await Promise.race([fetchRssDigest('all'), new Promise(r => setTimeout(() => r(''), 2500))])
         : '';
 
