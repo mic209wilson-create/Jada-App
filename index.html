@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0F1E36" />
   <link rel="manifest" href="manifest.json" />
   <title>J.A.D.A.</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230F1E36'/%3E%3Ccircle cx='54' cy='54' r='42' fill='none' stroke='%23CBD5E1' stroke-width='2' opacity='0.45'/%3E%3Cpath d='M62 28v37c0 11-7 17-17 17-6 0-11-3-14-7l6-5c2 3 5 5 8 5 6 0 9-4 9-10V28h8z' fill='%23F8FAFC'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230F1E36'/%3E%3Ccircle cx='54' cy='54' r='42' fill='none' stroke='%23F5B041' stroke-width='3'/%3E%3Cpath d='M62 28v37c0 11-7 17-17 17-6 0-11-3-14-7l6-5c2 3 5 5 8 5 6 0 9-4 9-10V28h8z' fill='%23FDE68A'/%3E%3C/svg%3E" />
   <style>
     :root {
       --navy: #0F1E36;
@@ -14,7 +14,6 @@
       --panel: #162847;
       --white: #F8FAFC;
       --grey: #CBD5E1;
-      --muted: #8FA3C0;
       --gold: #F5B041;
       --gold-glow: rgba(245, 176, 65, 0.55);
       --danger: #F87171;
@@ -158,7 +157,7 @@
 
   <div class="modal-backdrop" id="vaultModal">
     <div class="modal">
-      <h2>🔒 Eyes-Only Vault</h2>
+      <h2>Eyes-Only Vault</h2>
       <p>Stored locally on this phone only. Account numbers are masked before any AI API call.</p>
       <div id="pinGate">
         <div class="field">
@@ -252,8 +251,8 @@
       const voices = window.speechSynthesis.getVoices();
       const v = voices.find(x => /en-US/i.test(x.lang) && /google|aria|ava|samantha/i.test(x.name)) || voices.find(x => /en/i.test(x.lang));
       if (v) u.voice = v;
-      u.rate = 1.03;
-      u.pitch = 1.06;
+      u.rate = 1.04;
+      u.pitch = 1.08;
       window.speechSynthesis.speak(u);
     }
 
@@ -326,12 +325,10 @@
     function parseScheduleFromText(raw) {
       const now = new Date();
       let target = new Date(now.getTime() + 60 * 60 * 1000);
-      let matched = false;
-
       const relMin = raw.match(/\bin\s+(\d+)\s*(min|mins|minute|minutes)\b/i);
       const relHr = raw.match(/\bin\s+(\d+)\s*(hr|hrs|hour|hours)\b/i);
-      if (relMin) { target = new Date(now.getTime() + Number(relMin[1]) * 60000); matched = true; }
-      else if (relHr) { target = new Date(now.getTime() + Number(relHr[1]) * 3600000); matched = true; }
+      if (relMin) target = new Date(now.getTime() + Number(relMin[1]) * 60000);
+      else if (relHr) target = new Date(now.getTime() + Number(relHr[1]) * 3600000);
 
       const isTomorrow = /\btomorrow\b/i.test(raw);
       const timeMatch = raw.match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
@@ -343,12 +340,10 @@
         if (isTomorrow) target.setDate(target.getDate() + 1);
         target.setHours(hour, minute, 0, 0);
         if (!isTomorrow && target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
-        matched = true;
       } else if (isTomorrow) {
         target = new Date(now);
         target.setDate(target.getDate() + 1);
         target.setHours(9, 0, 0, 0);
-        matched = true;
       }
 
       const title = raw
@@ -358,7 +353,7 @@
         .replace(/\bat\s+\d{1,2}(?::\d{2})?\s*(am|pm)\b.*$/i, '')
         .trim() || raw.trim();
 
-      return { title, startIso: target.toISOString(), dueLabel: target.toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }), matched };
+      return { title, startIso: target.toISOString(), dueLabel: target.toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }) };
     }
 
     async function callBridge(params, timeoutMs = 9000) {
@@ -407,16 +402,10 @@
     async function createCalendarTask({ title, startIso, mins = 30, location = '', description = '' }) {
       const item = addReminder(title, startIso);
       const calRes = await callBridge({
-        action: 'create_event',
-        title,
-        start: startIso,
-        mins,
-        location,
+        action: 'create_event', title, start: startIso, mins, location,
         description: description || 'Scheduled via J.A.D.A.'
       }, 9000);
-      if (calRes?.ok) {
-        return { ok: true, synced: true, item };
-      }
+      if (calRes?.ok) return { ok: true, synced: true, item };
       downloadCalendarInvite(title, startIso, mins, description);
       return { ok: true, synced: false, item };
     }
@@ -445,11 +434,10 @@
         const parsed = parseScheduleFromText(input);
         const res = await createCalendarTask({ title: parsed.title, startIso: parsed.startIso, mins: 30 });
         setOrbState('idle', 'READY');
-        if (res.synced) {
-          say(`Scheduled "${parsed.title}" for ${parsed.dueLabel}, ${name}.`);
-        } else {
-          say(`Set a reminder for "${parsed.title}" at ${parsed.dueLabel} and downloaded a calendar invite—add a Vault bridge URL for automatic Google Calendar sync.`);
-        }
+        say(res.synced
+          ? `Scheduled "${parsed.title}" for ${parsed.dueLabel}, ${name}.`
+          : `Reminder set for "${parsed.title}" at ${parsed.dueLabel} and calendar invite downloaded.`
+        );
         return;
       }
       if (lower.includes('calendar') || lower.includes('schedule') || lower.includes('my day')) {
@@ -458,8 +446,7 @@
         setOrbState('idle', 'READY');
         if (!data?.ok) {
           const local = getReminders();
-          if (local.length) say(`Local reminders on deck, ${name}: ${local.slice(0, 3).map(r => r.text).join(', ')}.`);
-          else say(`Couldn't reach your calendar bridge, ${name}—check Vault.`);
+          say(local.length ? `Local reminders on deck, ${name}: ${local.slice(0, 3).map(r => r.text).join(', ')}.` : `Couldn't reach your calendar bridge, ${name}.`);
           return;
         }
         if (!data.events?.length) { say(`Calendar is wide open for the next 48 hours, ${name}.`); return; }
@@ -493,40 +480,15 @@
 
       const wantsNews = /news|jax|jacksonville|cnn|bbc|npr|reuters|ap|stock|market|headline|breaking/i.test(lower);
       const now = new Date();
-      const nowIso = now.toISOString();
-      const nowReadable = now.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'full', timeStyle: 'short' });
-      const notes = localStorage.getItem(STORE.notes) || '';
-      const includeNotes = /vault|note|private|personal/i.test(lower);
-
       const sysPrompt =
         `You are J.A.D.A., ${name}'s sharp, direct personal assistant. ` +
-        `Current EST time: ${nowReadable} (ISO: ${nowIso}). Context: ${isWork ? 'work hours, crisp & decisive' : 'off-clock, relaxed & quick-witted'}. ` +
-        `Answer directly right away—never introduce yourself, and never mention your city, background, accent, race, or persona. ` +
+        `Current EST time: ${now.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'full', timeStyle: 'short' })}. ` +
+        `Context: ${isWork ? 'work hours, crisp & decisive' : 'off-clock, relaxed & quick-witted'}. ` +
+        `Answer directly right away—never introduce yourself or mention your city, background, accent, race, or persona. ` +
         `Write for the ear: short, punchy clauses, 2-4 sentences max. ` +
-        `When asked to schedule a task, meeting, or reminder on the calendar, call schedule_calendar_task. ` +
         `For breaking news, stocks, weather, or flights, use google_search.`;
 
-      const tools = [{ google_search: {} }];
-      const functionDeclarations = [{
-        name: 'schedule_calendar_task',
-        description: 'Create a task, reminder, or event on the user Google Calendar via Apps Script.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            title: { type: 'STRING' },
-            startIso: { type: 'STRING', description: 'ISO 8601 start timestamp' },
-            mins: { type: 'INTEGER', description: 'Duration in minutes, default 30' },
-            location: { type: 'STRING' },
-            description: { type: 'STRING' }
-          },
-          required: ['title', 'startIso']
-        }
-      }];
-
-      const promptParts = [maskSensitive(input)];
-      if (includeNotes && notes) promptParts.push(`\n[Vault Notes]: ${maskSensitive(notes)}`);
-
-      const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-4-hydrogen'];
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
       let reply = '';
       let sources = [];
       let lastStatus = 0;
@@ -536,58 +498,33 @@
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const payload = {
           system_instruction: { parts: [{ text: sysPrompt }] },
-          contents: [{ parts: [{ text: promptParts.join('\n') }] }],
-          tools: wantsNews ? tools : [{ function_declarations: functionDeclarations }]
+          contents: [{ parts: [{ text: maskSensitive(input) }] }],
+          tools: wantsNews ? [{ google_search: {} }] : []
         };
-
-        let modelBlocked = false;
         let timedOut = false;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await fetchWithTimeout(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            }, 28000);
-            const data = await res.json();
-            lastStatus = res.status;
-            lastMsg = data?.error?.message || `HTTP ${res.status}`;
-            if (res.ok) {
-              const cand = data?.candidates?.[0];
-              const parts = cand?.content?.parts || [];
-              const fnCall = parts.find(p => p.functionCall)?.functionCall;
-
-              if (fnCall && fnCall.name === 'schedule_calendar_task') {
-                const args = fnCall.args || {};
-                const startIso = args.startIso || new Date(Date.now() + 3600000).toISOString();
-                const res = await createCalendarTask({
-                  title: args.title || input,
-                  startIso,
-                  mins: args.mins || 30,
-                  location: args.location || '',
-                  description: args.description || 'Scheduled via J.A.D.A.'
-                });
-                reply = res.synced
-                  ? `Locked in on your calendar, ${name}: "${args.title}".`
-                  : `Reminder set for "${args.title}" and calendar invite downloaded, ${name}.`;
-              } else {
-                reply = parts.map(p => p.text || '').join('').trim();
-                sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web?.title).filter(Boolean).slice(0, 3);
-              }
-              break;
-            }
-            if (res.status === 404 || res.status === 400) { modelBlocked = true; break; }
-            if (res.status !== 503 && res.status !== 429) break;
-            await new Promise(r => setTimeout(r, 800));
-          } catch (err) {
-            lastStatus = 408;
-            lastMsg = err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error');
-            timedOut = true;
+        try {
+          const res = await fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }, 28000);
+          const data = await res.json();
+          lastStatus = res.status;
+          lastMsg = data?.error?.message || `HTTP ${res.status}`;
+          if (res.ok) {
+            const cand = data?.candidates?.[0];
+            reply = (cand?.content?.parts || []).map(p => p.text || '').join('').trim();
+            sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web?.title).filter(Boolean).slice(0, 3);
             break;
           }
+          if (res.status !== 404 && res.status !== 429 && res.status !== 503) break;
+        } catch (err) {
+          lastStatus = 408;
+          lastMsg = err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error');
+          timedOut = true;
+          break;
         }
-        if (reply || timedOut) break;
-        if (!modelBlocked && lastStatus !== 429 && lastStatus !== 503) break;
+        if (timedOut) break;
       }
 
       if (!reply) {
@@ -660,9 +597,7 @@
       try {
         const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {}, 9000);
         const data = await res.json();
-        const names = (data?.models || [])
-          .map(m => m.name.replace(/^models\//, ''))
-          .filter(n => /gemini|tts|audio/i.test(n));
+        const names = (data?.models || []).map(m => m.name.replace(/^models\//, '')).filter(n => /gemini|tts|audio/i.test(n));
         modelLog.textContent = names.length ? names.join('\n') : JSON.stringify(data?.error || data).slice(0, 300);
       } catch (e) {
         modelLog.textContent = `Check failed: ${e.message}`;
@@ -675,7 +610,7 @@
       }
     });
 
-    // Holographic J.A.R.V.I.S. Gold Core (460x460, HUD rings, ticks, particles & lightning)
+    // Holographic Gold J.A.R.V.I.S. Core
     const canvas = document.getElementById('orbCanvas');
     const ctx = canvas.getContext('2d');
     const particles = Array.from({ length: 360 }, (_, i) => ({
@@ -685,20 +620,13 @@
     let t = 0, sparks = [], sparkCooldown = 0;
 
     function drawHudRing(cx, cy, radius, tiltX, tiltY, rot, segments, color, alpha, width) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rot);
-      ctx.scale(1, Math.cos(tiltX));
-      ctx.strokeStyle = `rgba(${color}, ${alpha})`;
-      ctx.lineWidth = width;
-      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.1)})`;
-      ctx.shadowBlur = 10;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(1, Math.cos(tiltX));
+      ctx.strokeStyle = `rgba(${color}, ${alpha})`; ctx.lineWidth = width;
+      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.1)})`; ctx.shadowBlur = 10;
       for (let i = 0; i < segments; i++) {
         const start = (i / segments) * Math.PI * 2 + tiltY * 0.1;
         const arcLen = (Math.PI * 2 / segments) * (i % 3 === 0 ? 0.55 : 0.25);
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, start, start + arcLen);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, radius, start, start + arcLen); ctx.stroke();
       }
       ctx.restore();
     }
@@ -719,8 +647,7 @@
       const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
       ctx.clearRect(0, 0, w, h);
       const isAlert = orbState === 'alert';
-      const isActive = orbState === 'thinking' || orbState === 'listening';
-      const coreColor = isAlert ? '248, 113, 113' : isActive ? '255, 198, 76' : '245, 176, 65';
+      const coreColor = isAlert ? '248, 113, 113' : '245, 176, 65';
       const sparkColor = isAlert ? '254, 202, 202' : '255, 243, 176';
       const speedMult = orbState === 'thinking' ? 2.5 : orbState === 'listening' ? 1.85 : 1.05;
       t += 0.016 * speedMult;
@@ -732,25 +659,17 @@
       grad.addColorStop(1, 'rgba(7, 14, 26, 0)');
       ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy, 224, 0, Math.PI * 2); ctx.fill();
 
-      // Gyroscopic holographic rings
       drawHudRing(cx, cy, 194, 0.92, t, t * 0.45, 12, coreColor, 0.45, 1.4);
       drawHudRing(cx, cy, 174, -0.78, -t, -t * 0.72, 18, sparkColor, 0.38, 1.1);
       drawHudRing(cx, cy, 142, 0.42, t * 0.5, t * 1.1, 8, coreColor, 0.55, 1.8);
 
-      // Outer radial telemetry ticks
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(t * 0.25);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.25);
       for (let i = 0; i < 48; i++) {
         const a = (i / 48) * Math.PI * 2;
-        const r1 = 204;
-        const r2 = i % 6 === 0 ? 218 : 210;
+        const r1 = 204, r2 = i % 6 === 0 ? 218 : 210;
         ctx.strokeStyle = `rgba(${coreColor}, ${i % 6 === 0 ? 0.65 : 0.24})`;
         ctx.lineWidth = i % 6 === 0 ? 1.8 : 1;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
-        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
       }
       ctx.restore();
 
