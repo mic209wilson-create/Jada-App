@@ -59,12 +59,9 @@
       padding: 6px 14px; overflow: hidden;
     }
     #orbCanvas {
-      flex: 1 1 auto;
-      min-height: 0;
-      width: auto;
-      height: auto;
-      max-width: min(94vw, 440px);
-      max-height: 100%;
+      width: min(86vw, 400px);
+      height: min(86vw, 400px);
+      max-height: 44dvh;
       aspect-ratio: 1 / 1;
       display: block;
     }
@@ -527,4 +524,275 @@
       }
       if (lower.includes('calendar') || lower.includes('schedule') || lower.includes('my day')) {
         setOrbState('thinking', 'CALENDAR');
-        const data = await callBridge({ action: 'agenda', hours: 48 }, 
+        const data = await callBridge({ action: 'agenda', hours: 48 }, 8000);
+        setOrbState('idle', 'READY');
+        if (!data?.ok) {
+          const local = getReminders();
+          say(local.length ? `Local reminders on deck, ${name}: ${local.slice(0, 3).map(r => r.text).join(', ')}.` : `Couldn't reach your calendar bridge, ${name}.`);
+          return;
+        }
+        if (!data.events?.length) { say(`Calendar is wide open for the next 48 hours, ${name}.`); return; }
+        say(`You have ${data.events.length} on deck, ${name}: ${data.events.slice(0, 3).map(e => e.title).join(', ')}.`);
+        return;
+      }
+      if (lower.includes('inbox') || lower.includes('emails') || lower.includes('check mail')) {
+        setOrbState('thinking', 'INBOX');
+        const data = await callBridge({ action: 'inbox' }, 8000);
+        setOrbState('idle', 'READY');
+        if (!data?.ok) { say(`Inbox bridge didn't pick up, ${name}.`); return; }
+        const top = data.messages?.[0];
+        say(top ? `Latest mail, ${name}: "${top.subject}" from ${top.from}.` : `Inbox is clear, ${name}.`);
+        return;
+      }
+      if (lower.includes('google maps') || lower.includes('directions to')) {
+        const dest = input.replace(/.*(to|directions)/i, '').trim();
+        window.open(dest ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}` : 'https://www.google.com/maps', '_blank');
+        say(`Pulling up Maps, ${name}.`); return;
+      }
+
+      const apiKey = localStorage.getItem(STORE.apiKey);
+      if (!apiKey) {
+        addReminder(input);
+        say(`Dropped "${input}" on your local board. Add a Gemini key in Vault for live search.`);
+        return;
+      }
+
+      requestNotifPermission();
+      setOrbState('thinking', 'SEARCHING LIVE');
+
+      const wantsNews = /news|jax|jacksonville|cnn|bbc|npr|reuters|ap|stock|market|headline|breaking/i.test(lower);
+      const now = new Date();
+      const sysPrompt =
+        `You are J.A.D.A., ${name}'s sharp, direct assistant. ` +
+        `Current EST time: ${now.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'full', timeStyle: 'short' })}. ` +
+        `Context: ${isWork ? 'work hours, crisp & decisive' : 'off-clock, relaxed & quick-witted'}. ` +
+        `Never introduce yourself or state who you are. Answer directly in 2-4 short sentences.`;
+
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+      let reply = '';
+      let sources = [];
+      let lastStatus = 0;
+      let lastMsg = '';
+
+      for (const model of models) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const payload = {
+          system_instruction: { parts: [{ text: sysPrompt }] },
+          contents: [{ parts: [{ text: maskSensitive(input) }] }],
+          tools: wantsNews ? [{ google_search: {} }] : []
+        };
+        let timedOut = false;
+        try {
+          const res = await fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }, 28000);
+          const data = await res.json();
+          lastStatus = res.status;
+          lastMsg = data?.error?.message || `HTTP ${res.status}`;
+          if (res.ok) {
+            const cand = data?.candidates?.[0];
+            const finishReason = cand?.finishReason || 'UNKNOWN';
+            const parts = cand?.content?.parts || [];
+            reply = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim()
+              || parts.map(p => p.text || '').join('').trim();
+            sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web?.title).filter(Boolean).slice(0, 3);
+            if (reply) break;
+            lastMsg = `Empty response (finishReason: ${finishReason})`;
+            continue;
+          }
+          if (res.status !== 404 && res.status !== 429 && res.status !== 503) break;
+        } catch (err) {
+          lastStatus = 408;
+          lastMsg = err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error');
+          timedOut = true;
+          break;
+        }
+        if (timedOut) break;
+      }
+
+      if (!reply) {
+        setOrbState('alert', 'API ERROR');
+        say(`Model error (${lastStatus}): ${lastMsg}`);
+        return;
+      }
+
+      setOrbState('idle', 'READY');
+      const display = sources.length ? `${reply}\n\nSources: ${sources.join(' • ')}` : reply;
+      if (document.hidden) sendJadaNotification('J.A.D.A.', reply);
+      say(reply, display);
+    }
+
+    document.getElementById('sendBtn').addEventListener('click', () => { handleCommand(textInput.value); textInput.value = ''; });
+    textInput.addEventListener('keydown', e => { if (e.key === 'Enter') { handleCommand(textInput.value); textInput.value = ''; } });
+    document.querySelectorAll('.chip').forEach(btn => btn.addEventListener('click', () => handleCommand(btn.dataset.cmd)));
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recog = new SpeechRecognition();
+      recog.lang = 'en-US';
+      recog.onstart = () => { micBtn.classList.add('listening'); setOrbState('listening', 'LISTENING'); };
+      recog.onend = () => { micBtn.classList.remove('listening'); if (orbState === 'listening') setOrbState('idle', 'READY'); };
+      recog.onresult = e => handleCommand(e.results[0][0].transcript);
+      micBtn.addEventListener('click', () => { try { recog.start(); } catch {} });
+    }
+
+    const vaultModal = document.getElementById('vaultModal');
+    const pinGate = document.getElementById('pinGate');
+    const vaultBody = document.getElementById('vaultBody');
+    const modelLog = document.getElementById('modelLog');
+    document.getElementById('vaultBtn').addEventListener('click', () => {
+      pinGate.style.display = 'block'; vaultBody.style.display = 'none'; modelLog.style.display = 'none';
+      document.getElementById('pinInput').value = ''; vaultModal.classList.add('open');
+    });
+    document.getElementById('closeVaultBtn1').onclick = () => vaultModal.classList.remove('open');
+    document.getElementById('closeVaultBtn2').onclick = () => vaultModal.classList.remove('open');
+    document.getElementById('unlockVaultBtn').addEventListener('click', () => {
+      const entered = document.getElementById('pinInput').value.trim();
+      const savedPin = localStorage.getItem(STORE.pin);
+      if (!entered || entered.length < 4) return;
+      if (!savedPin) localStorage.setItem(STORE.pin, entered);
+      else if (entered !== savedPin) { alert('Wrong PIN.'); return; }
+      document.getElementById('vaultNotes').value = localStorage.getItem(STORE.notes) || '';
+      document.getElementById('vaultBank').value = localStorage.getItem(STORE.bank) || '';
+      document.getElementById('apiKeyInput').value = localStorage.getItem(STORE.apiKey) || '';
+      document.getElementById('ttsModelInput').value = localStorage.getItem(STORE.ttsModel) || 'gemini-3.8-flash-tts';
+      document.getElementById('gasUrlInput').value = localStorage.getItem(STORE.gasUrl) || '';
+      document.getElementById('gasTokenInput').value = localStorage.getItem(STORE.gasToken) || '';
+      document.getElementById('acUrlInput').value = localStorage.getItem(STORE.acUrl) || '';
+      pinGate.style.display = 'none'; vaultBody.style.display = 'block';
+    });
+    document.getElementById('saveVaultBtn').addEventListener('click', () => {
+      localStorage.setItem(STORE.notes, document.getElementById('vaultNotes').value);
+      localStorage.setItem(STORE.bank, document.getElementById('vaultBank').value);
+      localStorage.setItem(STORE.apiKey, document.getElementById('apiKeyInput').value.trim());
+      localStorage.setItem(STORE.ttsModel, (document.getElementById('ttsModelInput').value || 'gemini-3.8-flash-tts').trim());
+      localStorage.setItem(STORE.gasUrl, document.getElementById('gasUrlInput').value.trim());
+      localStorage.setItem(STORE.gasToken, document.getElementById('gasTokenInput').value.trim());
+      localStorage.setItem(STORE.acUrl, document.getElementById('acUrlInput').value.trim());
+      vaultModal.classList.remove('open');
+      say(`Vault locked in, ${getAddress().name}.`);
+    });
+    document.getElementById('checkModelsBtn').addEventListener('click', async () => {
+      const key = document.getElementById('apiKeyInput').value.trim() || localStorage.getItem(STORE.apiKey) || '';
+      modelLog.style.display = 'block';
+      if (!key) { modelLog.textContent = 'Enter a Gemini API key first.'; return; }
+      modelLog.textContent = 'Checking available models...';
+      try {
+        const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {}, 9000);
+        const data = await res.json();
+        const names = (data?.models || []).map(m => m.name.replace(/^models\//, '')).filter(n => /gemini|tts|audio/i.test(n));
+        modelLog.textContent = names.length ? names.join('\n') : JSON.stringify(data?.error || data).slice(0, 300);
+      } catch (e) {
+        modelLog.textContent = `Check failed: ${e.message}`;
+      }
+    });
+    document.getElementById('wipeBtn').addEventListener('click', () => {
+      if (confirm('Wipe all local J.A.D.A. data?')) {
+        Object.values(STORE).forEach(k => localStorage.removeItem(k));
+        vaultModal.classList.remove('open');
+      }
+    });
+
+    // Holographic Gold J.A.R.V.I.S. Core
+    const canvas = document.getElementById('orbCanvas');
+    const ctx = canvas.getContext('2d');
+    const particles = Array.from({ length: 360 }, (_, i) => ({
+      theta: Math.random() * Math.PI * 2, phi: Math.acos(2 * Math.random() - 1),
+      speed: (0.005 + Math.random() * 0.013) * (i % 2 ? 1 : -1), size: 1.3 + Math.random() * 2.6
+    }));
+    let t = 0, sparks = [], sparkCooldown = 0;
+
+    function drawHudRing(cx, cy, radius, tiltX, tiltY, rot, segments, color, alpha, width) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(1, Math.cos(tiltX));
+      ctx.strokeStyle = `rgba(${color}, ${alpha})`; ctx.lineWidth = width;
+      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.1)})`; ctx.shadowBlur = 10;
+      for (let i = 0; i < segments; i++) {
+        const start = (i / segments) * Math.PI * 2 + tiltY * 0.1;
+        const arcLen = (Math.PI * 2 / segments) * (i % 3 === 0 ? 0.55 : 0.25);
+        ctx.beginPath(); ctx.arc(0, 0, radius, start, start + arcLen); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawLightningArc(x1, y1, x2, y2, color, alpha, width) {
+      const segments = 7;
+      ctx.save(); ctx.strokeStyle = `rgba(${color}, ${alpha})`; ctx.lineWidth = width;
+      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.25)})`; ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.moveTo(x1, y1);
+      for (let s = 1; s < segments; s++) {
+        const ratio = s / segments, jitter = (1 - Math.abs(ratio - 0.5) * 1.6) * 15;
+        ctx.lineTo(x1 + (x2 - x1) * ratio + (Math.random() - 0.5) * jitter, y1 + (y2 - y1) * ratio + (Math.random() - 0.5) * jitter);
+      }
+      ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+    }
+
+    function drawOrb() {
+      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+      ctx.clearRect(0, 0, w, h);
+      const isAlert = orbState === 'alert';
+      const coreColor = isAlert ? '248, 113, 113' : '245, 176, 65';
+      const sparkColor = isAlert ? '254, 202, 202' : '255, 243, 176';
+      const speedMult = orbState === 'thinking' ? 2.5 : orbState === 'listening' ? 1.85 : 1.05;
+      t += 0.016 * speedMult;
+
+      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 224);
+      grad.addColorStop(0, `rgba(${sparkColor}, 0.65)`);
+      grad.addColorStop(0.28, `rgba(${coreColor}, 0.36)`);
+      grad.addColorStop(0.66, `rgba(${coreColor}, 0.12)`);
+      grad.addColorStop(1, 'rgba(7, 14, 26, 0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy, 224, 0, Math.PI * 2); ctx.fill();
+
+      drawHudRing(cx, cy, 194, 0.92, t, t * 0.45, 12, coreColor, 0.45, 1.4);
+      drawHudRing(cx, cy, 174, -0.78, -t, -t * 0.72, 18, sparkColor, 0.38, 1.1);
+      drawHudRing(cx, cy, 142, 0.42, t * 0.5, t * 1.1, 8, coreColor, 0.55, 1.8);
+
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.25);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const r1 = 204, r2 = i % 6 === 0 ? 218 : 210;
+        ctx.strokeStyle = `rgba(${coreColor}, ${i % 6 === 0 ? 0.65 : 0.24})`;
+        ctx.lineWidth = i % 6 === 0 ? 1.8 : 1;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
+      }
+      ctx.restore();
+
+      const projected = particles.map(p => {
+        p.theta += p.speed * speedMult;
+        const rad = 152 + Math.sin(t * 2.2 + p.phi * 4) * (orbState === 'listening' ? 15 : 7);
+        const x = rad * Math.sin(p.phi) * Math.cos(p.theta), y = rad * Math.cos(p.phi), z = rad * Math.sin(p.phi) * Math.sin(p.theta);
+        const scale = (z + 280) / 360;
+        return { px: cx + x * scale, py: cy + y * scale, scale, size: p.size };
+      });
+
+      sparkCooldown -= speedMult;
+      if (sparkCooldown <= 0) {
+        const burstCount = orbState === 'thinking' ? 7 : orbState === 'listening' ? 5 : 3;
+        for (let k = 0; k < burstCount; k++) {
+          const a = Math.floor(Math.random() * projected.length), b = (a + 1 + Math.floor(Math.random() * 18)) % projected.length;
+          sparks.push({ a, b, life: 1.0, decay: 0.07 + Math.random() * 0.08 });
+        }
+        sparkCooldown = orbState === 'thinking' ? 3 : 7;
+      }
+      sparks = sparks.filter(sp => sp.life > 0);
+      sparks.forEach(sp => {
+        const p1 = projected[sp.a], p2 = projected[sp.b];
+        if (Math.hypot(p1.px - p2.px, p1.py - p2.py) < 155) drawLightningArc(p1.px, p1.py, p2.px, p2.py, sparkColor, sp.life * 0.98, 2.2);
+        sp.life -= sp.decay;
+      });
+      projected.forEach(pt => {
+        ctx.fillStyle = `rgba(${isAlert ? coreColor : '255, 224, 130'}, ${0.35 + pt.scale * 0.65})`;
+        ctx.beginPath(); ctx.arc(pt.px, pt.py, pt.size * pt.scale * 1.25, 0, Math.PI * 2); ctx.fill();
+      });
+      requestAnimationFrame(drawOrb);
+    }
+    drawOrb();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { scope: './' }));
+    }
+  </script>
+</body>
+</html>
