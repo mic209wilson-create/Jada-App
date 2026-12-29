@@ -10,7 +10,7 @@
   <style>
     :root {
       --navy: #0F1E36;
-      --navy-deep: #091324;
+      --navy-deep: #070E1A;
       --panel: #162847;
       --white: #F8FAFC;
       --grey: #CBD5E1;
@@ -22,7 +22,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 50% 42%, #193158 0%, var(--navy) 52%, var(--navy-deep) 100%);
+      background: radial-gradient(circle at 50% 42%, #241d10 0%, #0d1626 48%, var(--navy-deep) 100%);
       color: var(--white);
       height: 100dvh;
       display: flex;
@@ -32,35 +32,35 @@
     }
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 16px; border-bottom: 1px solid rgba(203, 213, 225, 0.14);
-      background: rgba(9, 19, 36, 0.55); backdrop-filter: blur(8px); z-index: 5;
+      padding: 12px 16px; border-bottom: 1px solid rgba(245, 176, 65, 0.18);
+      background: rgba(7, 14, 26, 0.72); backdrop-filter: blur(8px); z-index: 5;
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .logo-j {
-      width: 34px; height: 34px; border-radius: 10px; background: var(--navy);
-      border: 1.5px solid var(--grey); display: grid; place-items: center;
-      font-weight: 800; font-size: 19px; color: var(--white);
+      width: 34px; height: 34px; border-radius: 10px; background: #141c2b;
+      border: 1.5px solid rgba(245, 176, 65, 0.65); display: grid; place-items: center;
+      font-weight: 800; font-size: 19px; color: var(--gold);
     }
-    .brand-text .title { font-weight: 800; letter-spacing: 3px; font-size: 18px; }
+    .brand-text .title { font-weight: 800; letter-spacing: 3px; font-size: 18px; color: #FDE68A; }
     .mode-pill { display: none; }
     .vault-btn {
       background: var(--panel); color: var(--white);
-      border: 1px solid rgba(203, 213, 225, 0.35);
+      border: 1px solid rgba(245, 176, 65, 0.4);
       padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .stage {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: 4px 14px; overflow: hidden;
     }
-    #orbCanvas { width: min(96vw, 440px); height: min(96vw, 440px); display: block; }
+    #orbCanvas { width: min(98vw, 450px); height: min(98vw, 450px); display: block; }
     .state-label {
-      margin-top: 2px; font-size: 11px; letter-spacing: 2.2px; color: var(--grey); text-transform: uppercase;
+      margin-top: 2px; font-size: 11px; letter-spacing: 2.2px; color: var(--gold); text-transform: uppercase;
     }
-    .state-label.thinking { color: var(--gold); }
+    .state-label.thinking { color: #FDE68A; }
     .state-label.alert { color: var(--danger); }
     .reply-box {
       width: 100%; max-width: 540px; margin-top: 10px; padding: 12px 14px; border-radius: 14px;
-      background: rgba(9, 19, 36, 0.65); border: 1px solid rgba(203, 213, 225, 0.2);
+      background: rgba(7, 14, 26, 0.78); border: 1px solid rgba(245, 176, 65, 0.25);
       font-size: 14px; line-height: 1.45; color: var(--white); max-height: 126px; overflow-y: auto; user-select: text;
       white-space: pre-line;
     }
@@ -70,26 +70,26 @@
     .chips::-webkit-scrollbar { display: none; }
     .chip {
       flex: 0 0 auto; font-size: 12px; color: var(--grey);
-      background: rgba(22, 40, 71, 0.72); border: 1px solid rgba(203, 213, 225, 0.22);
+      background: rgba(22, 40, 71, 0.72); border: 1px solid rgba(245, 176, 65, 0.26);
       border-radius: 999px; padding: 6px 12px; cursor: pointer;
     }
     .dock {
       padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
-      background: rgba(9, 19, 36, 0.8); border-top: 1px solid rgba(203, 213, 225, 0.16);
+      background: rgba(7, 14, 26, 0.88); border-top: 1px solid rgba(245, 176, 65, 0.2);
       display: flex; align-items: center; gap: 8px;
     }
     .icon-btn {
-      width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(203, 213, 225, 0.32);
+      width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(245, 176, 65, 0.4);
       background: var(--panel); color: var(--white); font-size: 18px; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
     }
     .icon-btn.listening { border-color: var(--gold); box-shadow: 0 0 16px var(--gold-glow); color: var(--gold); }
     .text-input {
-      flex: 1; height: 44px; border-radius: 22px; border: 1px solid rgba(203, 213, 225, 0.28);
+      flex: 1; height: 44px; border-radius: 22px; border: 1px solid rgba(245, 176, 65, 0.3);
       background: rgba(22, 40, 71, 0.75); color: var(--white); padding: 0 16px; font-size: 14px; outline: none;
     }
     .send-btn {
       height: 44px; padding: 0 16px; border-radius: 22px; border: none;
-      background: var(--white); color: var(--navy); font-weight: 700; font-size: 13px; cursor: pointer; flex-shrink: 0;
+      background: var(--gold); color: #091324; font-weight: 700; font-size: 13px; cursor: pointer; flex-shrink: 0;
     }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(4, 9, 18, 0.86);
@@ -98,7 +98,7 @@
     .modal-backdrop.open { display: grid; }
     .modal {
       width: 100%; max-width: 420px; max-height: 86dvh; overflow-y: auto;
-      background: var(--navy); border: 1px solid rgba(203, 213, 225, 0.32); border-radius: 16px; padding: 16px;
+      background: var(--navy); border: 1px solid rgba(245, 176, 65, 0.35); border-radius: 16px; padding: 16px;
     }
     .modal h2 { font-size: 16px; margin-bottom: 4px; }
     .modal p { font-size: 12px; color: var(--grey); margin-bottom: 12px; }
@@ -113,7 +113,7 @@
       padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(203, 213, 225, 0.3);
       background: var(--panel); color: var(--white); font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .btn.primary { background: var(--white); color: var(--navy); border-color: var(--white); }
+    .btn.primary { background: var(--gold); color: #091324; border-color: var(--gold); }
     .btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
     .model-log {
       margin-top: 10px; font-size: 11px; color: var(--grey); background: var(--navy-deep);
@@ -207,6 +207,7 @@
     const modePill = document.getElementById('modePill');
     const textInput = document.getElementById('textInput');
     const micBtn = document.getElementById('micBtn');
+    const reminderTimers = new Map();
 
     function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
       const controller = new AbortController();
@@ -278,16 +279,10 @@
             }
           })
         }, 9000);
-        if (!res.ok) {
-          speakBrowser(text);
-          return;
-        }
+        if (!res.ok) { speakBrowser(text); return; }
         const data = await res.json();
         const part = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!part?.data) {
-          speakBrowser(text);
-          return;
-        }
+        if (!part?.data) { speakBrowser(text); return; }
         const audio = new Audio(`data:${part.mimeType || 'audio/wav'};base64,${part.data}`);
         await audio.play();
       } catch {
@@ -304,19 +299,126 @@
       try { return JSON.parse(localStorage.getItem(STORE.reminders) || '[]'); } catch { return []; }
     }
     function saveReminders(list) { localStorage.setItem(STORE.reminders, JSON.stringify(list)); }
-    function addReminder(text) {
-      const list = getReminders();
-      list.push({ id: Date.now(), text, strikes: 0, created: Date.now() });
-      saveReminders(list);
+
+    function armReminderTimer(item) {
+      if (!item.dueAt || reminderTimers.has(item.id)) return;
+      const delay = new Date(item.dueAt).getTime() - Date.now();
+      if (delay <= 0 || delay > 2147483647) return;
+      const timer = setTimeout(() => {
+        reminderTimers.delete(item.id);
+        setOrbState('alert', 'REMINDER');
+        sendJadaNotification('J.A.D.A. Reminder', item.text);
+        say(`Reminder: ${item.text}.`);
+      }, delay);
+      reminderTimers.set(item.id, timer);
     }
 
-    async function callBridge(params, timeoutMs = 8000) {
+    function addReminder(text, dueAt = null) {
+      const list = getReminders();
+      const item = { id: Date.now(), text, dueAt, strikes: 0, created: Date.now() };
+      list.push(item);
+      saveReminders(list);
+      armReminderTimer(item);
+      return item;
+    }
+    getReminders().forEach(armReminderTimer);
+
+    function parseScheduleFromText(raw) {
+      const now = new Date();
+      let target = new Date(now.getTime() + 60 * 60 * 1000);
+      let matched = false;
+
+      const relMin = raw.match(/\bin\s+(\d+)\s*(min|mins|minute|minutes)\b/i);
+      const relHr = raw.match(/\bin\s+(\d+)\s*(hr|hrs|hour|hours)\b/i);
+      if (relMin) { target = new Date(now.getTime() + Number(relMin[1]) * 60000); matched = true; }
+      else if (relHr) { target = new Date(now.getTime() + Number(relHr[1]) * 3600000); matched = true; }
+
+      const isTomorrow = /\btomorrow\b/i.test(raw);
+      const timeMatch = raw.match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+      if (timeMatch) {
+        let hour = Number(timeMatch[1]) % 12;
+        const minute = Number(timeMatch[2] || 0);
+        if (timeMatch[3].toLowerCase() === 'pm') hour += 12;
+        target = new Date(now);
+        if (isTomorrow) target.setDate(target.getDate() + 1);
+        target.setHours(hour, minute, 0, 0);
+        if (!isTomorrow && target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+        matched = true;
+      } else if (isTomorrow) {
+        target = new Date(now);
+        target.setDate(target.getDate() + 1);
+        target.setHours(9, 0, 0, 0);
+        matched = true;
+      }
+
+      const title = raw
+        .replace(/^(please\s+)?(remind me to|set a reminder to|schedule( a)?( task| meeting| event)?( to| for)?|put\s+.*\s+on my calendar|add to calendar)\s*/i, '')
+        .replace(/\b(tomorrow|today)\b.*$/i, '')
+        .replace(/\bin\s+\d+\s*(min|mins|minute|minutes|hr|hrs|hour|hours)\b.*$/i, '')
+        .replace(/\bat\s+\d{1,2}(?::\d{2})?\s*(am|pm)\b.*$/i, '')
+        .trim() || raw.trim();
+
+      return { title, startIso: target.toISOString(), dueLabel: target.toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }), matched };
+    }
+
+    async function callBridge(params, timeoutMs = 9000) {
       const gasUrl = (localStorage.getItem(STORE.gasUrl) || '').trim();
       const gasToken = (localStorage.getItem(STORE.gasToken) || '').trim();
       if (!gasUrl || !gasToken) return null;
       const qs = new URLSearchParams({ ...params, token: gasToken });
-      const res = await fetchWithTimeout(`${gasUrl}?${qs.toString()}`, { method: 'GET' }, timeoutMs);
-      return res.json();
+      try {
+        const res = await fetchWithTimeout(`${gasUrl}?${qs.toString()}`, { method: 'GET' }, timeoutMs);
+        const data = await res.json();
+        if (data?.ok) return data;
+      } catch {}
+      try {
+        const res = await fetchWithTimeout(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ ...params, token: gasToken })
+        }, timeoutMs);
+        return await res.json();
+      } catch {
+        return null;
+      }
+    }
+
+    function downloadCalendarInvite(title, startIso, mins = 30, description = '') {
+      const start = new Date(startIso);
+      const end = new Date(start.getTime() + mins * 60000);
+      const fmt = d => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      const ics = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//JADA//Calendar//EN', 'BEGIN:VEVENT',
+        `UID:${Date.now()}@jada.local`, `DTSTAMP:${fmt(new Date())}`, `DTSTART:${fmt(start)}`, `DTEND:${fmt(end)}`,
+        `SUMMARY:${title.replace(/\r?\n/g, ' ')}`, `DESCRIPTION:${(description || 'Scheduled via J.A.D.A.').replace(/\r?\n/g, ' ')}`,
+        'END:VEVENT', 'END:VCALENDAR'
+      ].join('\r\n');
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28) || 'jada-event'}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    async function createCalendarTask({ title, startIso, mins = 30, location = '', description = '' }) {
+      const item = addReminder(title, startIso);
+      const calRes = await callBridge({
+        action: 'create_event',
+        title,
+        start: startIso,
+        mins,
+        location,
+        description: description || 'Scheduled via J.A.D.A.'
+      }, 9000);
+      if (calRes?.ok) {
+        return { ok: true, synced: true, item };
+      }
+      downloadCalendarInvite(title, startIso, mins, description);
+      return { ok: true, synced: false, item };
     }
 
     async function handleCommand(raw) {
@@ -326,7 +428,8 @@
       const { name, isWork } = getAddress();
 
       if (lower.includes('clear reminders')) {
-        saveReminders([]); setOrbState('idle', 'READY'); say(`Say less, ${name}, board is clear.`); return;
+        saveReminders([]); reminderTimers.forEach(t => clearTimeout(t)); reminderTimers.clear();
+        setOrbState('idle', 'READY'); say(`Board is clear, ${name}.`); return;
       }
       if (lower.includes('overdue') || lower.includes('my reminders')) {
         const list = getReminders();
@@ -336,32 +439,40 @@
         say(`Strike ${list[0].strikes}, ${name}: "${list[0].text}" is still sitting there.`);
         return;
       }
+      if (/\b(remind me|set a reminder|schedule( a)? (task|meeting|event)|put .* on my calendar|add to calendar)\b/i.test(lower)) {
+        requestNotifPermission();
+        setOrbState('thinking', 'SCHEDULING');
+        const parsed = parseScheduleFromText(input);
+        const res = await createCalendarTask({ title: parsed.title, startIso: parsed.startIso, mins: 30 });
+        setOrbState('idle', 'READY');
+        if (res.synced) {
+          say(`Scheduled "${parsed.title}" for ${parsed.dueLabel}, ${name}.`);
+        } else {
+          say(`Set a reminder for "${parsed.title}" at ${parsed.dueLabel} and downloaded a calendar invite—add a Vault bridge URL for automatic Google Calendar sync.`);
+        }
+        return;
+      }
       if (lower.includes('calendar') || lower.includes('schedule') || lower.includes('my day')) {
         setOrbState('thinking', 'CALENDAR');
-        try {
-          const data = await callBridge({ action: 'agenda', hours: 48 }, 8000);
-          setOrbState('idle', 'READY');
-          if (!data?.ok) { say(`Couldn't pull your calendar, ${name}—check Vault.`); return; }
-          if (!data.events?.length) { say(`Calendar wide open for the next 48 hours, ${name}.`); return; }
-          say(`You got ${data.events.length} on deck, ${name}: ${data.events.slice(0, 3).map(e => e.title).join(', ')}.`);
-        } catch {
-          setOrbState('alert', 'BRIDGE TIMEOUT');
-          say(`Calendar bridge timed out, ${name}.`);
+        const data = await callBridge({ action: 'agenda', hours: 48 }, 8000);
+        setOrbState('idle', 'READY');
+        if (!data?.ok) {
+          const local = getReminders();
+          if (local.length) say(`Local reminders on deck, ${name}: ${local.slice(0, 3).map(r => r.text).join(', ')}.`);
+          else say(`Couldn't reach your calendar bridge, ${name}—check Vault.`);
+          return;
         }
+        if (!data.events?.length) { say(`Calendar is wide open for the next 48 hours, ${name}.`); return; }
+        say(`You have ${data.events.length} on deck, ${name}: ${data.events.slice(0, 3).map(e => e.title).join(', ')}.`);
         return;
       }
       if (lower.includes('inbox') || lower.includes('emails') || lower.includes('check mail')) {
         setOrbState('thinking', 'INBOX');
-        try {
-          const data = await callBridge({ action: 'inbox' }, 8000);
-          setOrbState('idle', 'READY');
-          if (!data?.ok) { say(`Inbox bridge didn't pick up, ${name}.`); return; }
-          const top = data.messages?.[0];
-          say(top ? `Latest mail, ${name}: "${top.subject}" from ${top.from}.` : `Inbox clear, ${name}.`);
-        } catch {
-          setOrbState('alert', 'BRIDGE TIMEOUT');
-          say(`Inbox bridge timed out, ${name}.`);
-        }
+        const data = await callBridge({ action: 'inbox' }, 8000);
+        setOrbState('idle', 'READY');
+        if (!data?.ok) { say(`Inbox bridge didn't pick up, ${name}.`); return; }
+        const top = data.messages?.[0];
+        say(top ? `Latest mail, ${name}: "${top.subject}" from ${top.from}.` : `Inbox is clear, ${name}.`);
         return;
       }
       if (lower.includes('google maps') || lower.includes('directions to')) {
@@ -373,7 +484,7 @@
       const apiKey = localStorage.getItem(STORE.apiKey);
       if (!apiKey) {
         addReminder(input);
-        say(`Dropped "${input}" on your local board. Add a Gemini key in Vault for live search and calendar moves.`);
+        say(`Dropped "${input}" on your local board. Add a Gemini key in Vault for live search.`);
         return;
       }
 
@@ -448,18 +559,17 @@
 
               if (fnCall && fnCall.name === 'schedule_calendar_task') {
                 const args = fnCall.args || {};
-                addReminder(args.title || input);
-                const calRes = await callBridge({
-                  action: 'create_event',
+                const startIso = args.startIso || new Date(Date.now() + 3600000).toISOString();
+                const res = await createCalendarTask({
                   title: args.title || input,
-                  start: args.startIso || new Date(Date.now() + 3600000).toISOString(),
+                  startIso,
                   mins: args.mins || 30,
                   location: args.location || '',
                   description: args.description || 'Scheduled via J.A.D.A.'
-                }, 8000);
-                reply = calRes?.ok
+                });
+                reply = res.synced
                   ? `Locked in on your calendar, ${name}: "${args.title}".`
-                  : `Saved "${args.title}" locally, ${name}—calendar bridge didn't confirm.`;
+                  : `Reminder set for "${args.title}" and calendar invite downloaded, ${name}.`;
               } else {
                 reply = parts.map(p => p.text || '').join('').trim();
                 sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web?.title).filter(Boolean).slice(0, 3);
@@ -565,22 +675,41 @@
       }
     });
 
-    // Bolder Jarvis Neural Orb (460x460, 320 particles, thicker glowing arcs)
+    // Holographic J.A.R.V.I.S. Gold Core (460x460, HUD rings, ticks, particles & lightning)
     const canvas = document.getElementById('orbCanvas');
     const ctx = canvas.getContext('2d');
-    const particles = Array.from({ length: 320 }, (_, i) => ({
+    const particles = Array.from({ length: 360 }, (_, i) => ({
       theta: Math.random() * Math.PI * 2, phi: Math.acos(2 * Math.random() - 1),
-      speed: (0.0045 + Math.random() * 0.012) * (i % 2 ? 1 : -1), size: 1.5 + Math.random() * 2.8
+      speed: (0.005 + Math.random() * 0.013) * (i % 2 ? 1 : -1), size: 1.3 + Math.random() * 2.6
     }));
     let t = 0, sparks = [], sparkCooldown = 0;
 
+    function drawHudRing(cx, cy, radius, tiltX, tiltY, rot, segments, color, alpha, width) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.scale(1, Math.cos(tiltX));
+      ctx.strokeStyle = `rgba(${color}, ${alpha})`;
+      ctx.lineWidth = width;
+      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.1)})`;
+      ctx.shadowBlur = 10;
+      for (let i = 0; i < segments; i++) {
+        const start = (i / segments) * Math.PI * 2 + tiltY * 0.1;
+        const arcLen = (Math.PI * 2 / segments) * (i % 3 === 0 ? 0.55 : 0.25);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, start, start + arcLen);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function drawLightningArc(x1, y1, x2, y2, color, alpha, width) {
-      const segments = 6;
+      const segments = 7;
       ctx.save(); ctx.strokeStyle = `rgba(${color}, ${alpha})`; ctx.lineWidth = width;
-      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.2)})`; ctx.shadowBlur = 14;
+      ctx.shadowColor = `rgba(${color}, ${Math.min(1, alpha * 1.25)})`; ctx.shadowBlur = 16;
       ctx.beginPath(); ctx.moveTo(x1, y1);
       for (let s = 1; s < segments; s++) {
-        const ratio = s / segments, jitter = (1 - Math.abs(ratio - 0.5) * 1.6) * 13;
+        const ratio = s / segments, jitter = (1 - Math.abs(ratio - 0.5) * 1.6) * 15;
         ctx.lineTo(x1 + (x2 - x1) * ratio + (Math.random() - 0.5) * jitter, y1 + (y2 - y1) * ratio + (Math.random() - 0.5) * jitter);
       }
       ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
@@ -589,22 +718,45 @@
     function drawOrb() {
       const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
       ctx.clearRect(0, 0, w, h);
-      const isGold = orbState === 'thinking' || orbState === 'listening';
       const isAlert = orbState === 'alert';
-      const coreColor = isAlert ? '248, 113, 113' : isGold ? '245, 176, 65' : '96, 195, 255';
-      const sparkColor = isAlert ? '254, 202, 202' : isGold ? '254, 240, 138' : '224, 242, 254';
-      const speedMult = orbState === 'thinking' ? 2.6 : orbState === 'listening' ? 1.9 : 1.1;
-      t += 0.015 * speedMult;
+      const isActive = orbState === 'thinking' || orbState === 'listening';
+      const coreColor = isAlert ? '248, 113, 113' : isActive ? '255, 198, 76' : '245, 176, 65';
+      const sparkColor = isAlert ? '254, 202, 202' : '255, 243, 176';
+      const speedMult = orbState === 'thinking' ? 2.5 : orbState === 'listening' ? 1.85 : 1.05;
+      t += 0.016 * speedMult;
 
-      const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, 222);
-      grad.addColorStop(0, `rgba(${coreColor}, 0.52)`);
-      grad.addColorStop(0.5, `rgba(${coreColor}, 0.16)`);
-      grad.addColorStop(1, 'rgba(15, 30, 54, 0)');
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy, 222, 0, Math.PI * 2); ctx.fill();
+      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 224);
+      grad.addColorStop(0, `rgba(${sparkColor}, 0.65)`);
+      grad.addColorStop(0.28, `rgba(${coreColor}, 0.36)`);
+      grad.addColorStop(0.66, `rgba(${coreColor}, 0.12)`);
+      grad.addColorStop(1, 'rgba(7, 14, 26, 0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy, 224, 0, Math.PI * 2); ctx.fill();
+
+      // Gyroscopic holographic rings
+      drawHudRing(cx, cy, 194, 0.92, t, t * 0.45, 12, coreColor, 0.45, 1.4);
+      drawHudRing(cx, cy, 174, -0.78, -t, -t * 0.72, 18, sparkColor, 0.38, 1.1);
+      drawHudRing(cx, cy, 142, 0.42, t * 0.5, t * 1.1, 8, coreColor, 0.55, 1.8);
+
+      // Outer radial telemetry ticks
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.25);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const r1 = 204;
+        const r2 = i % 6 === 0 ? 218 : 210;
+        ctx.strokeStyle = `rgba(${coreColor}, ${i % 6 === 0 ? 0.65 : 0.24})`;
+        ctx.lineWidth = i % 6 === 0 ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       const projected = particles.map(p => {
         p.theta += p.speed * speedMult;
-        const rad = 166 + Math.sin(t * 2 + p.phi * 3) * (orbState === 'listening' ? 14 : 6);
+        const rad = 152 + Math.sin(t * 2.2 + p.phi * 4) * (orbState === 'listening' ? 15 : 7);
         const x = rad * Math.sin(p.phi) * Math.cos(p.theta), y = rad * Math.cos(p.phi), z = rad * Math.sin(p.phi) * Math.sin(p.theta);
         const scale = (z + 280) / 360;
         return { px: cx + x * scale, py: cy + y * scale, scale, size: p.size };
@@ -612,22 +764,22 @@
 
       sparkCooldown -= speedMult;
       if (sparkCooldown <= 0) {
-        const burstCount = orbState === 'thinking' ? 6 : orbState === 'listening' ? 4 : 3;
+        const burstCount = orbState === 'thinking' ? 7 : orbState === 'listening' ? 5 : 3;
         for (let k = 0; k < burstCount; k++) {
-          const a = Math.floor(Math.random() * projected.length), b = (a + 1 + Math.floor(Math.random() * 14)) % projected.length;
-          sparks.push({ a, b, life: 1.0, decay: 0.075 + Math.random() * 0.08 });
+          const a = Math.floor(Math.random() * projected.length), b = (a + 1 + Math.floor(Math.random() * 18)) % projected.length;
+          sparks.push({ a, b, life: 1.0, decay: 0.07 + Math.random() * 0.08 });
         }
-        sparkCooldown = orbState === 'thinking' ? 4 : 8;
+        sparkCooldown = orbState === 'thinking' ? 3 : 7;
       }
       sparks = sparks.filter(sp => sp.life > 0);
       sparks.forEach(sp => {
         const p1 = projected[sp.a], p2 = projected[sp.b];
-        if (Math.hypot(p1.px - p2.px, p1.py - p2.py) < 145) drawLightningArc(p1.px, p1.py, p2.px, p2.py, sparkColor, sp.life * 0.95, 2.0);
+        if (Math.hypot(p1.px - p2.px, p1.py - p2.py) < 155) drawLightningArc(p1.px, p1.py, p2.px, p2.py, sparkColor, sp.life * 0.98, 2.2);
         sp.life -= sp.decay;
       });
       projected.forEach(pt => {
-        ctx.fillStyle = `rgba(${isGold || isAlert ? coreColor : '248, 250, 252'}, ${0.38 + pt.scale * 0.62})`;
-        ctx.beginPath(); ctx.arc(pt.px, pt.py, pt.size * pt.scale * 1.28, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(${isAlert ? coreColor : '255, 224, 130'}, ${0.35 + pt.scale * 0.65})`;
+        ctx.beginPath(); ctx.arc(pt.px, pt.py, pt.size * pt.scale * 1.25, 0, Math.PI * 2); ctx.fill();
       });
       requestAnimationFrame(drawOrb);
     }
