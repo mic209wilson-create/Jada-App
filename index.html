@@ -120,6 +120,11 @@
     }
     .btn.primary { background: var(--white); color: var(--navy); border-color: var(--white); }
     .btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+    .model-log {
+      margin-top: 10px; font-size: 11px; color: var(--grey); background: var(--navy-deep);
+      border: 1px solid rgba(203, 213, 225, 0.2); border-radius: 8px; padding: 8px;
+      max-height: 120px; overflow-y: auto; white-space: pre-wrap; display: none;
+    }
   </style>
 </head>
 <body>
@@ -175,14 +180,17 @@
         <div class="field"><label>Personal Notes</label><textarea id="vaultNotes" rows="2"></textarea></div>
         <div class="field"><label>Masked Banking CSV</label><textarea id="vaultBank" rows="2"></textarea></div>
         <div class="field"><label>Gemini API Key</label><input type="password" id="apiKeyInput" placeholder="AIza..." /></div>
+        <div class="field"><label>TTS Model Override (optional)</label><input type="text" id="ttsModelInput" placeholder="gemini-3.8-flash-tts" /></div>
         <div class="field"><label>Apps Script Bridge URL (/exec)</label><input type="text" id="gasUrlInput" /></div>
         <div class="field"><label>Apps Script Secret Token</label><input type="password" id="gasTokenInput" /></div>
         <div class="field"><label>Custom AC / Home URL</label><input type="text" id="acUrlInput" /></div>
         <div class="modal-actions">
           <button class="btn primary" id="saveVaultBtn">Save Securely</button>
+          <button class="btn" id="checkModelsBtn">Check Key Models</button>
           <button class="btn danger" id="wipeBtn">Panic Wipe</button>
           <button class="btn" id="closeVaultBtn2">Close</button>
         </div>
+        <div class="model-log" id="modelLog"></div>
       </div>
     </div>
   </div>
@@ -195,7 +203,8 @@
 
     const STORE = {
       pin: 'jada_pin', notes: 'jada_notes', bank: 'jada_bank', apiKey: 'jada_apikey',
-      gasUrl: 'jada_gas_url', gasToken: 'jada_gas_token', acUrl: 'jada_ac_url', reminders: 'jada_reminders'
+      ttsModel: 'jada_tts_model', gasUrl: 'jada_gas_url', gasToken: 'jada_gas_token',
+      acUrl: 'jada_ac_url', reminders: 'jada_reminders'
     };
 
     let orbState = 'idle';
@@ -257,7 +266,8 @@
       if (!text) return;
       if (!apiKey) { speak(text); return; }
 
-      const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const ttsModel = (localStorage.getItem(STORE.ttsModel) || 'gemini-3.8-flash-tts').trim();
+      const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const tonePrompt =
         `Deliver this like a real, confident, warm Black woman from Atlanta, GA talking to her best friend on speakerphone. ` +
         `Use a relaxed southern-urban rhythm, slight conversational inflection, dry humor, and natural breath pauses—never corporate, never overly dramatic, and do not read these directions aloud:\n\n${text}`;
@@ -389,7 +399,6 @@
       setOrbState('thinking', 'SEARCHING LIVE');
 
       const wantsNews = /news|jax|jacksonville|cnn|bbc|npr|reuters|ap|stock|market|headline|breaking/i.test(lower);
-      // Race RSS against a 2.5s cap so slow feeds never stall SEARCHING LIVE
       const rssDigest = wantsNews
         ? await Promise.race([fetchRssDigest('all'), new Promise(r => setTimeout(() => r(''), 2500))])
         : '';
@@ -429,7 +438,7 @@
       if (rssDigest) promptParts.push(`\n[Live RSS Feeds]:\n${rssDigest}`);
       if (includeNotes && notes) promptParts.push(`\n[Vault Notes]: ${maskSensitive(notes)}`);
 
-      const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-4-hydrogen'];
+      const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-4-hydrogen'];
       let reply = '';
       let sources = [];
       let lastStatus = 0;
@@ -443,6 +452,7 @@
           tools: wantsNews ? tools : [{ function_declarations: functionDeclarations }]
         };
 
+        let modelBlocked = false;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             const res = await fetchWithTimeout(url, {
@@ -478,6 +488,7 @@
               }
               break;
             }
+            if (res.status === 404 || res.status === 400) { modelBlocked = true; break; }
             if (res.status !== 503 && res.status !== 429) break;
             await new Promise(r => setTimeout(r, 800));
           } catch (err) {
@@ -487,6 +498,7 @@
           }
         }
         if (reply) break;
+        if (!modelBlocked && lastStatus !== 429 && lastStatus !== 503) break;
       }
 
       if (!reply) {
@@ -498,7 +510,6 @@
       setOrbState('idle', 'READY');
       replyBox.textContent = sources.length ? `${reply}\n\nSources: ${sources.join(' • ')}` : reply;
       if (document.hidden) sendJadaNotification('JADA', reply);
-      // Play audio without blocking READY state if TTS is slow
       speakWithJada(reply, apiKey);
     }
 
@@ -519,8 +530,9 @@
     const vaultModal = document.getElementById('vaultModal');
     const pinGate = document.getElementById('pinGate');
     const vaultBody = document.getElementById('vaultBody');
+    const modelLog = document.getElementById('modelLog');
     document.getElementById('vaultBtn').addEventListener('click', () => {
-      pinGate.style.display = 'block'; vaultBody.style.display = 'none';
+      pinGate.style.display = 'block'; vaultBody.style.display = 'none'; modelLog.style.display = 'none';
       document.getElementById('pinInput').value = ''; vaultModal.classList.add('open');
     });
     document.getElementById('closeVaultBtn1').onclick = () => vaultModal.classList.remove('open');
@@ -534,6 +546,7 @@
       document.getElementById('vaultNotes').value = localStorage.getItem(STORE.notes) || '';
       document.getElementById('vaultBank').value = localStorage.getItem(STORE.bank) || '';
       document.getElementById('apiKeyInput').value = localStorage.getItem(STORE.apiKey) || '';
+      document.getElementById('ttsModelInput').value = localStorage.getItem(STORE.ttsModel) || 'gemini-3.8-flash-tts';
       document.getElementById('gasUrlInput').value = localStorage.getItem(STORE.gasUrl) || '';
       document.getElementById('gasTokenInput').value = localStorage.getItem(STORE.gasToken) || '';
       document.getElementById('acUrlInput').value = localStorage.getItem(STORE.acUrl) || '';
@@ -543,11 +556,28 @@
       localStorage.setItem(STORE.notes, document.getElementById('vaultNotes').value);
       localStorage.setItem(STORE.bank, document.getElementById('vaultBank').value);
       localStorage.setItem(STORE.apiKey, document.getElementById('apiKeyInput').value.trim());
+      localStorage.setItem(STORE.ttsModel, (document.getElementById('ttsModelInput').value || 'gemini-3.8-flash-tts').trim());
       localStorage.setItem(STORE.gasUrl, document.getElementById('gasUrlInput').value.trim());
       localStorage.setItem(STORE.gasToken, document.getElementById('gasTokenInput').value.trim());
       localStorage.setItem(STORE.acUrl, document.getElementById('acUrlInput').value.trim());
       vaultModal.classList.remove('open');
       speak(`Vault locked in, ${getAddress().name}.`);
+    });
+    document.getElementById('checkModelsBtn').addEventListener('click', async () => {
+      const key = document.getElementById('apiKeyInput').value.trim() || localStorage.getItem(STORE.apiKey) || '';
+      modelLog.style.display = 'block';
+      if (!key) { modelLog.textContent = 'Enter a Gemini API key first.'; return; }
+      modelLog.textContent = 'Checking available models...';
+      try {
+        const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {}, 9000);
+        const data = await res.json();
+        const names = (data?.models || [])
+          .map(m => m.name.replace(/^models\//, ''))
+          .filter(n => /gemini|tts|audio/i.test(n));
+        modelLog.textContent = names.length ? names.join('\n') : JSON.stringify(data?.error || data).slice(0, 300);
+      } catch (e) {
+        modelLog.textContent = `Check failed: ${e.message}`;
+      }
     });
     document.getElementById('wipeBtn').addEventListener('click', () => {
       if (confirm('Wipe all local JADA data?')) {
