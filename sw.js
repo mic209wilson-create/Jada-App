@@ -1,4 +1,4 @@
-const CACHE = 'jada-v16';
+const CACHE = 'jada-v17';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
