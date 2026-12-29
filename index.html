@@ -205,6 +205,12 @@
     const textInput = document.getElementById('textInput');
     const micBtn = document.getElementById('micBtn');
 
+    function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeoutMs);
+      return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
+    }
+
     function getAddress() {
       const now = new Date();
       const day = now.getDay();
@@ -257,7 +263,7 @@
         `Use a relaxed southern-urban rhythm, slight conversational inflection, dry humor, and natural breath pauses—never corporate, never overly dramatic, and do not read these directions aloud:\n\n${text}`;
 
       try {
-        const res = await fetch(ttsUrl, {
+        const res = await fetchWithTimeout(ttsUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -267,7 +273,7 @@
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } }
             }
           })
-        });
+        }, 9000);
         if (!res.ok) {
           replyBox.textContent = `[TTS ${res.status} fallback] ${replyBox.textContent}`;
           speak(text);
@@ -283,7 +289,7 @@
         const audio = new Audio(`data:${part.mimeType || 'audio/wav'};base64,${part.data}`);
         await audio.play();
       } catch {
-        replyBox.textContent = `[Network fallback] ${replyBox.textContent}`;
+        replyBox.textContent = `[TTS timeout/fallback] ${replyBox.textContent}`;
         speak(text);
       }
     }
@@ -298,18 +304,18 @@
       saveReminders(list);
     }
 
-    async function callBridge(params) {
+    async function callBridge(params, timeoutMs = 8000) {
       const gasUrl = (localStorage.getItem(STORE.gasUrl) || '').trim();
       const gasToken = (localStorage.getItem(STORE.gasToken) || '').trim();
       if (!gasUrl || !gasToken) return null;
       const qs = new URLSearchParams({ ...params, token: gasToken });
-      const res = await fetch(`${gasUrl}?${qs.toString()}`, { method: 'GET' });
+      const res = await fetchWithTimeout(`${gasUrl}?${qs.toString()}`, { method: 'GET' }, timeoutMs);
       return res.json();
     }
 
     async function fetchRssDigest(source = 'all') {
       try {
-        const data = await callBridge({ action: 'news', source });
+        const data = await callBridge({ action: 'news', source }, 3500);
         if (!data?.ok || !data.feeds) return '';
         const lines = [];
         for (const [feed, items] of Object.entries(data.feeds)) {
@@ -340,20 +346,30 @@
       }
       if (lower.includes('calendar') || lower.includes('schedule') || lower.includes('my day')) {
         setOrbState('thinking', 'CALENDAR');
-        const data = await callBridge({ action: 'agenda', hours: 48 });
-        setOrbState('idle', 'READY');
-        if (!data?.ok) { speak(`Couldn't pull your calendar, ${name}—check VAULT.`); return; }
-        if (!data.events?.length) { speak(`Calendar wide open for the next 48 hours, ${name}.`); return; }
-        speak(`You got ${data.events.length} on deck, ${name}: ${data.events.slice(0, 3).map(e => e.title).join(', ')}.`);
+        try {
+          const data = await callBridge({ action: 'agenda', hours: 48 }, 8000);
+          setOrbState('idle', 'READY');
+          if (!data?.ok) { speak(`Couldn't pull your calendar, ${name}—check VAULT.`); return; }
+          if (!data.events?.length) { speak(`Calendar wide open for the next 48 hours, ${name}.`); return; }
+          speak(`You got ${data.events.length} on deck, ${name}: ${data.events.slice(0, 3).map(e => e.title).join(', ')}.`);
+        } catch {
+          setOrbState('alert', 'BRIDGE TIMEOUT');
+          speak(`Calendar bridge timed out, ${name}.`);
+        }
         return;
       }
       if (lower.includes('inbox') || lower.includes('emails') || lower.includes('check mail')) {
         setOrbState('thinking', 'INBOX');
-        const data = await callBridge({ action: 'inbox' });
-        setOrbState('idle', 'READY');
-        if (!data?.ok) { speak(`Inbox bridge didn't pick up, ${name}.`); return; }
-        const top = data.messages?.[0];
-        speak(top ? `Latest mail, ${name}: "${top.subject}" from ${top.from}.` : `Inbox clear, ${name}.`);
+        try {
+          const data = await callBridge({ action: 'inbox' }, 8000);
+          setOrbState('idle', 'READY');
+          if (!data?.ok) { speak(`Inbox bridge didn't pick up, ${name}.`); return; }
+          const top = data.messages?.[0];
+          speak(top ? `Latest mail, ${name}: "${top.subject}" from ${top.from}.` : `Inbox clear, ${name}.`);
+        } catch {
+          setOrbState('alert', 'BRIDGE TIMEOUT');
+          speak(`Inbox bridge timed out, ${name}.`);
+        }
         return;
       }
       if (lower.includes('google maps') || lower.includes('directions to')) {
@@ -373,7 +389,10 @@
       setOrbState('thinking', 'SEARCHING LIVE');
 
       const wantsNews = /news|jax|jacksonville|cnn|bbc|npr|reuters|ap|stock|market|headline|breaking/i.test(lower);
-      const rssDigest = wantsNews ? await fetchRssDigest('all') : '';
+      // Race RSS against a 2.5s cap so slow feeds never stall SEARCHING LIVE
+      const rssDigest = wantsNews
+        ? await Promise.race([fetchRssDigest('all'), new Promise(r => setTimeout(() => r(''), 2500))])
+        : '';
 
       const now = new Date();
       const nowIso = now.toISOString();
@@ -410,7 +429,7 @@
       if (rssDigest) promptParts.push(`\n[Live RSS Feeds]:\n${rssDigest}`);
       if (includeNotes && notes) promptParts.push(`\n[Vault Notes]: ${maskSensitive(notes)}`);
 
-      const models = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.8-flash-lite'];
+      const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-4-hydrogen'];
       let reply = '';
       let sources = [];
       let lastStatus = 0;
@@ -425,41 +444,47 @@
         };
 
         for (let attempt = 0; attempt < 2; attempt++) {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          const data = await res.json();
-          lastStatus = res.status;
-          lastMsg = data?.error?.message || `HTTP ${res.status}`;
-          if (res.ok) {
-            const cand = data?.candidates?.[0];
-            const parts = cand?.content?.parts || [];
-            const fnCall = parts.find(p => p.functionCall)?.functionCall;
+          try {
+            const res = await fetchWithTimeout(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            }, 14000);
+            const data = await res.json();
+            lastStatus = res.status;
+            lastMsg = data?.error?.message || `HTTP ${res.status}`;
+            if (res.ok) {
+              const cand = data?.candidates?.[0];
+              const parts = cand?.content?.parts || [];
+              const fnCall = parts.find(p => p.functionCall)?.functionCall;
 
-            if (fnCall && fnCall.name === 'schedule_calendar_task') {
-              const args = fnCall.args || {};
-              addReminder(args.title || input);
-              const calRes = await callBridge({
-                action: 'create_event',
-                title: args.title || input,
-                start: args.startIso || new Date(Date.now() + 3600000).toISOString(),
-                mins: args.mins || 30,
-                location: args.location || '',
-                description: args.description || 'Scheduled via JADA'
-              });
-              reply = calRes?.ok
-                ? `Locked in on your calendar, ${name}: "${args.title}".`
-                : `Saved "${args.title}" locally, ${name}—calendar bridge didn't confirm.`;
-            } else {
-              reply = parts.map(p => p.text || '').join('').trim();
-              sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web?.title).filter(Boolean).slice(0, 3);
+              if (fnCall && fnCall.name === 'schedule_calendar_task') {
+                const args = fnCall.args || {};
+                addReminder(args.title || input);
+                const calRes = await callBridge({
+                  action: 'create_event',
+                  title: args.title || input,
+                  start: args.startIso || new Date(Date.now() + 3600000).toISOString(),
+                  mins: args.mins || 30,
+                  location: args.location || '',
+                  description: args.description || 'Scheduled via JADA'
+                }, 8000);
+                reply = calRes?.ok
+                  ? `Locked in on your calendar, ${name}: "${args.title}".`
+                  : `Saved "${args.title}" locally, ${name}—calendar bridge didn't confirm.`;
+              } else {
+                reply = parts.map(p => p.text || '').join('').trim();
+                sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web?.title).filter(Boolean).slice(0, 3);
+              }
+              break;
             }
+            if (res.status !== 503 && res.status !== 429) break;
+            await new Promise(r => setTimeout(r, 800));
+          } catch (err) {
+            lastStatus = 408;
+            lastMsg = err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error');
             break;
           }
-          if (res.status !== 503 && res.status !== 429) break;
-          await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
         }
         if (reply) break;
       }
@@ -473,7 +498,8 @@
       setOrbState('idle', 'READY');
       replyBox.textContent = sources.length ? `${reply}\n\nSources: ${sources.join(' • ')}` : reply;
       if (document.hidden) sendJadaNotification('JADA', reply);
-      await speakWithJada(reply, apiKey);
+      // Play audio without blocking READY state if TTS is slow
+      speakWithJada(reply, apiKey);
     }
 
     document.getElementById('sendBtn').addEventListener('click', () => { handleCommand(textInput.value); textInput.value = ''; });
