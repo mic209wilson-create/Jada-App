@@ -214,7 +214,7 @@
     const textInput = document.getElementById('textInput');
     const micBtn = document.getElementById('micBtn');
 
-    function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+    function fetchWithTimeout(url, options = {}, timeoutMs = 28000) {
       const controller = new AbortController();
       const id = setTimeout(() => controller.abort(), timeoutMs);
       return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
